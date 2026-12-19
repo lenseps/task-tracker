@@ -1,0 +1,6 @@
+@TaskTracker.Api_HostAddress = http://localhost:5073
+
+GET {{TaskTracker.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
