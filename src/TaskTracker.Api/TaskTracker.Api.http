@@ -1,1 +1,21 @@
 @TaskTracker.Api_HostAddress = http://localhost:5073
+
+### Register a user
+POST {{TaskTracker.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "alex@example.com",
+  "password": "SecurePass123!",
+  "userName": "alex"
+}
+
+### Register duplicate email (400; run after successful registration)
+POST {{TaskTracker.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "alex@example.com",
+  "password": "SecurePass123!",
+  "userName": "alex-two"
+}

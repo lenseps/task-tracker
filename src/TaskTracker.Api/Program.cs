@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using TaskTracker.Api.Endpoints;
 using TaskTracker.Infrastructure.Data;
 using TaskTracker.Infrastructure.Identity;
 
@@ -17,6 +18,10 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
+
+builder.Services.Configure<IdentityOptions>(options =>
+    options.User.RequireUniqueEmail = true);
+builder.Services.AddValidation();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -58,6 +63,8 @@ if (app.Environment.IsEnvironment("Testing"))
     app.MapGet("/test/anonymous", () => Results.Ok()).AllowAnonymous();
     app.MapGet("/test/forbidden", () => Results.Forbid()).AllowAnonymous();
 }
+
+app.MapAuthenticationEndpoints();
 
 app.Run();
 
