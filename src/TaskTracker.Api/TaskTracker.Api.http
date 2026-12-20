@@ -19,3 +19,15 @@ Content-Type: application/json
   "password": "SecurePass123!",
   "userName": "alex-two"
 }
+
+### Log in
+POST {{TaskTracker.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "alex@example.com",
+  "password": "SecurePass123!"
+}
+
+### Log out (send the application cookie from a successful login)
+POST {{TaskTracker.Api_HostAddress}}/api/auth/logout
