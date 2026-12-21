@@ -122,8 +122,79 @@ public class ApplicationDbContextTests
         task.UpdatedAt = DateTime.UnixEpoch;
         await context.SaveChangesAsync();
 
+        Assert.Equal(createdAt, task.CreatedAt);
         Assert.True(task.UpdatedAt > createdAt);
         Assert.Equal(DateTimeKind.Utc, task.UpdatedAt.Kind);
+
+        context.ChangeTracker.Clear();
+        var persistedTask = await context.TaskItems.AsNoTracking()
+            .SingleAsync(item => item.Id == task.Id);
+        Assert.Equal(createdAt, persistedTask.CreatedAt);
+        Assert.Equal(task.UpdatedAt, persistedTask.UpdatedAt);
+        Assert.Equal(DateTimeKind.Utc, persistedTask.CreatedAt.Kind);
+        Assert.Equal(DateTimeKind.Utc, persistedTask.UpdatedAt.Kind);
+    }
+
+    [Fact]
+    public void TaskItemCreationAndUpdatesSetUtcTimestampsSynchronously()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<ApplicationDbContext>(options =>
+            options.UseSqlite("Data Source=:memory:"));
+
+        using var serviceProvider = services.BuildServiceProvider();
+        using var scope = serviceProvider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        context.Database.OpenConnection();
+        context.Database.Migrate();
+
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "sync-creator",
+            Email = "sync-creator@example.com"
+        };
+        var team = new Team { Id = Guid.NewGuid(), Name = "Sync team", Description = "Team description" };
+        var project = new Project
+        {
+            Id = Guid.NewGuid(),
+            TeamId = team.Id,
+            Name = "Sync project",
+            Description = "Project description"
+        };
+        context.AddRange(user, team, project);
+        context.SaveChanges();
+
+        var task = new TaskItem
+        {
+            ProjectId = project.Id,
+            CreatedById = user.Id,
+            Title = "Sync task",
+            Description = "Task description"
+        };
+        context.TaskItems.Add(task);
+        context.SaveChanges();
+
+        var createdAt = task.CreatedAt;
+        Assert.Equal(DateTimeKind.Utc, createdAt.Kind);
+        Assert.Equal(createdAt, task.UpdatedAt);
+        Assert.Equal(DateTimeKind.Utc, task.UpdatedAt.Kind);
+
+        task.Title = "Updated sync task";
+        task.UpdatedAt = DateTime.UnixEpoch;
+        context.SaveChanges();
+
+        Assert.Equal(createdAt, task.CreatedAt);
+        Assert.True(task.UpdatedAt > createdAt);
+        Assert.Equal(DateTimeKind.Utc, task.UpdatedAt.Kind);
+
+        context.ChangeTracker.Clear();
+        var persistedTask = context.TaskItems.AsNoTracking()
+            .Single(item => item.Id == task.Id);
+        Assert.Equal(createdAt, persistedTask.CreatedAt);
+        Assert.Equal(task.UpdatedAt, persistedTask.UpdatedAt);
+        Assert.Equal(DateTimeKind.Utc, persistedTask.CreatedAt.Kind);
+        Assert.Equal(DateTimeKind.Utc, persistedTask.UpdatedAt.Kind);
     }
 
     [Fact]
