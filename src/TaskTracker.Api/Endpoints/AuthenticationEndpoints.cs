@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using TaskTracker.Api.Contracts;
@@ -35,7 +36,28 @@ public static class AuthenticationEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status401Unauthorized);
 
+        endpoints.MapGet("/api/auth/me", GetCurrentUserAsync)
+            .RequireAuthorization()
+            .WithName("GetCurrentUser")
+            .WithSummary("Get the current user.")
+            .WithDescription("Returns the public information for the authenticated user.")
+            .Produces<UserResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized);
+
         return endpoints;
+    }
+
+    private static async Task<Results<Ok<UserResponse>, UnauthorizedHttpResult>> GetCurrentUserAsync(
+        ClaimsPrincipal principal,
+        UserManager<ApplicationUser> userManager,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.GetUserAsync(principal);
+        return user is null
+            ? TypedResults.Unauthorized()
+            : TypedResults.Ok(new UserResponse(user.Id, user.Email!, user.UserName!));
     }
 
     private static async Task<Results<Ok<UserResponse>, ProblemHttpResult>> LoginAsync(
