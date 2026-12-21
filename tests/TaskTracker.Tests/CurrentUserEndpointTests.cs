@@ -1,10 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using TaskTracker.Api.Contracts;
 using TaskTracker.Infrastructure.Data;
 using TaskTracker.Infrastructure.Identity;
@@ -39,6 +41,24 @@ public sealed class CurrentUserEndpointTests : IDisposable
         using var response = await client.GetAsync(CurrentUserPath);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InvalidAuthenticationCookieDoesNotAuthorizeProtectedEndpoints()
+    {
+        using var client = CreateClient();
+        var cookieName = _factory.Services
+            .GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(IdentityConstants.ApplicationScheme)
+            .Cookie.Name
+            ?? throw new InvalidOperationException("The application cookie name is not configured.");
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookieName}=not-a-valid-auth-ticket");
+
+        using var currentUserResponse = await client.GetAsync(CurrentUserPath);
+        using var logoutResponse = await client.PostAsync("/api/auth/logout", content: null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, currentUserResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, logoutResponse.StatusCode);
     }
 
     [Fact]
