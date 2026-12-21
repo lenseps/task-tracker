@@ -1,5 +1,8 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using TaskTracker.Core.Entities;
 using TaskTracker.Infrastructure.Data;
@@ -41,8 +44,13 @@ public class ApplicationDbContextTests
 
         var taskItem = context.Model.FindEntityType(typeof(TaskItem))!;
         Assert.Equal(DeleteBehavior.SetNull, taskItem.GetForeignKeys()
-            .Single(foreignKey => foreignKey.PrincipalEntityType.ClrType == typeof(ApplicationUser))
+            .Single(foreignKey => foreignKey.Properties.Single().Name == nameof(TaskItem.AssigneeId))
             .DeleteBehavior);
+        var createdByForeignKey = taskItem.GetForeignKeys()
+            .Single(foreignKey => foreignKey.Properties.Single().Name == nameof(TaskItem.CreatedById));
+        Assert.Equal(typeof(ApplicationUser), createdByForeignKey.PrincipalEntityType.ClrType);
+        Assert.Equal(DeleteBehavior.Restrict, createdByForeignKey.DeleteBehavior);
+        Assert.False(createdByForeignKey.Properties.Single().IsNullable);
         Assert.True(taskItem.FindProperty(nameof(TaskItem.AssigneeId))!.IsNullable);
         Assert.True(taskItem.FindProperty(nameof(TaskItem.DueDate))!.IsNullable);
         Assert.False(taskItem.FindProperty(nameof(TaskItem.Title))!.IsNullable);
@@ -63,6 +71,109 @@ public class ApplicationDbContextTests
 
         context.Database.OpenConnection();
         context.Database.EnsureCreated();
+    }
+
+    [Fact]
+    public async Task TaskItemCreationAndUpdatesSetUtcTimestamps()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<ApplicationDbContext>(options =>
+            options.UseSqlite("Data Source=:memory:"));
+
+        using var serviceProvider = services.BuildServiceProvider();
+        using var scope = serviceProvider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        context.Database.OpenConnection();
+        await context.Database.MigrateAsync();
+
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "creator",
+            Email = "creator@example.com"
+        };
+        var team = new Team { Id = Guid.NewGuid(), Name = "Team", Description = "Team description" };
+        var project = new Project
+        {
+            Id = Guid.NewGuid(),
+            TeamId = team.Id,
+            Name = "Project",
+            Description = "Project description"
+        };
+        context.AddRange(user, team, project);
+        await context.SaveChangesAsync();
+
+        var task = new TaskItem
+        {
+            ProjectId = project.Id,
+            CreatedById = user.Id,
+            Title = "Task",
+            Description = "Task description"
+        };
+        context.TaskItems.Add(task);
+        await context.SaveChangesAsync();
+
+        var createdAt = task.CreatedAt;
+        Assert.Equal(DateTimeKind.Utc, createdAt.Kind);
+        Assert.Equal(createdAt, task.UpdatedAt);
+        Assert.Equal(DateTimeKind.Utc, task.UpdatedAt.Kind);
+
+        task.Title = "Updated task";
+        task.UpdatedAt = DateTime.UnixEpoch;
+        await context.SaveChangesAsync();
+
+        Assert.True(task.UpdatedAt > createdAt);
+        Assert.Equal(DateTimeKind.Utc, task.UpdatedAt.Kind);
+    }
+
+    [Fact]
+    public async Task TaskAuditMigrationRejectsExistingTasksWithoutChangingThem()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new ApplicationDbContext(options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261219233120_InitialCreate");
+
+        var userId = Guid.NewGuid();
+        var teamId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "AspNetUsers"
+                ("Id", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+            VALUES
+                ({userId}, 0, 0, 0, 0, 0);
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "Teams" ("Id", "Name", "Description", "CreatedAt")
+            VALUES ({teamId}, {"Team"}, {"Description"}, {DateTime.UtcNow});
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "Projects" ("Id", "TeamId", "Name", "Description", "CreatedAt")
+            VALUES ({projectId}, {teamId}, {"Project"}, {"Description"}, {DateTime.UtcNow});
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "TaskItems" ("Id", "ProjectId", "Title", "Description", "Status", "CreatedAt")
+            VALUES ({taskId}, {projectId}, {"Task"}, {"Description"}, 0, {DateTime.UtcNow});
+            """);
+
+        var exception = await Assert.ThrowsAsync<SqliteException>(() => migrator.MigrateAsync());
+
+        Assert.Contains("TaskItems must be empty", exception.Message, StringComparison.Ordinal);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """SELECT COUNT(*) FROM "TaskItems";""";
+        Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
+        Assert.Equal(
+            ["20261219233120_InitialCreate"],
+            await context.Database.GetAppliedMigrationsAsync());
     }
 
     private static DeleteBehavior GetDeleteBehavior<TEntity, TPrincipal>(ApplicationDbContext context)

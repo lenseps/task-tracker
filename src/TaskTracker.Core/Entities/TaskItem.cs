@@ -2,6 +2,12 @@ namespace TaskTracker.Core.Entities;
 
 public class TaskItem
 {
+    public TaskItem()
+    {
+        CreatedAt = DateTime.UtcNow;
+        UpdatedAt = CreatedAt;
+    }
+
     public Guid Id { get; set; }
 
     public Guid ProjectId { get; set; }
@@ -12,9 +18,13 @@ public class TaskItem
 
     public Guid? AssigneeId { get; set; }
 
+    public Guid CreatedById { get; set; }
+
     public TaskTracker.Core.Enums.TaskStatus Status { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    public DateTime UpdatedAt { get; set; }
 
     public DateTime? DueDate { get; set; }
 

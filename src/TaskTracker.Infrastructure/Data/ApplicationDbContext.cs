@@ -27,6 +27,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
     public DbSet<TaskLabel> TaskLabels => Set<TaskLabel>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        UpdateTaskTimestamps();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        UpdateTaskTimestamps();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -116,6 +130,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 .HasForeignKey(task => task.AssigneeId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(task => task.CreatedById)
+                .OnDelete(DeleteBehavior.Restrict);
+
             entity.HasMany(task => task.Comments)
                 .WithOne(comment => comment.TaskItem)
                 .HasForeignKey(comment => comment.TaskItemId)
@@ -170,5 +189,22 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
             entity.HasIndex(taskLabel => taskLabel.LabelId);
         });
+    }
+
+    private void UpdateTaskTimestamps()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var entry in ChangeTracker.Entries<TaskItem>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAt = now;
+                entry.Entity.UpdatedAt = now;
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.UpdatedAt = now;
+            }
+        }
     }
 }
