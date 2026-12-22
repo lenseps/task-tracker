@@ -16,6 +16,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(connectionString));
 builder.Services.AddScoped<ITeamCreationService, TeamCreationService>();
+builder.Services.AddScoped<IProjectService, ProjectService>();
 
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>()
@@ -68,6 +69,7 @@ if (app.Environment.IsEnvironment("Testing"))
 
 app.MapAuthenticationEndpoints();
 app.MapTeamEndpoints();
+app.MapProjectEndpoints();
 
 app.Run();
 

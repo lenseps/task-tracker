@@ -43,3 +43,17 @@ Content-Type: application/json
   "name": "Task Tracker Team",
   "description": "A team for organizing project work."
 }
+
+@teamId = 00000000-0000-0000-0000-000000000001
+
+### Create a project (send the application cookie from a successful login)
+POST {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/projects
+Content-Type: application/json
+
+{
+  "name": "First project",
+  "description": "A project in the selected team."
+}
+
+### List team projects (send the application cookie from a successful login)
+GET {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/projects
