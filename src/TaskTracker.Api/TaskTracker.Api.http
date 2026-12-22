@@ -85,3 +85,15 @@ Content-Type: application/json
 
 ### List task comments (send the application cookie from a successful login)
 GET {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}/comments
+
+### Create a label (send the application cookie from a successful login)
+POST {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/labels
+Content-Type: application/json
+
+{
+  "name": "urgent",
+  "color": "not-a-format-constraint"
+}
+
+### List team labels (send the application cookie from a successful login)
+GET {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/labels
