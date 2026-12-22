@@ -72,3 +72,16 @@ Content-Type: application/json
 
 ### List project tasks (send the application cookie from a successful login)
 GET {{TaskTracker.Api_HostAddress}}/api/projects/{{projectId}}/tasks
+
+@taskId = 00000000-0000-0000-0000-000000000003
+
+### Create a comment (send the application cookie from a successful login)
+POST {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}/comments
+Content-Type: application/json
+
+{
+  "content": "I have started working on this task."
+}
+
+### List task comments (send the application cookie from a successful login)
+GET {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}/comments

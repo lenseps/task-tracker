@@ -19,6 +19,7 @@ builder.Services.AddScoped<ITeamCreationService, TeamCreationService>();
 builder.Services.AddScoped<ITeamAccessService, TeamAccessService>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
+builder.Services.AddScoped<ICommentService, CommentService>();
 
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>()
@@ -73,6 +74,7 @@ app.MapAuthenticationEndpoints();
 app.MapTeamEndpoints();
 app.MapProjectEndpoints();
 app.MapTaskEndpoints();
+app.MapCommentEndpoints();
 
 app.Run();
 
