@@ -2,9 +2,10 @@ namespace TaskTracker.Api.Services;
 
 public enum TeamAccessStatus
 {
+    Owner,
     Member,
     TeamNotFound,
-    NotMember
+    Forbidden
 }
 
 public interface ITeamAccessService

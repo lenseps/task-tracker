@@ -65,7 +65,7 @@ public static class ProjectEndpoints
             return TypedResults.NotFound();
         }
 
-        if (result.Status == TeamAccessStatus.NotMember)
+        if (result.Status == TeamAccessStatus.Forbidden)
         {
             return TypedResults.Forbid();
         }
@@ -98,7 +98,7 @@ public static class ProjectEndpoints
             return TypedResults.NotFound();
         }
 
-        if (result.Status == TeamAccessStatus.NotMember)
+        if (result.Status == TeamAccessStatus.Forbidden)
         {
             return TypedResults.Forbid();
         }

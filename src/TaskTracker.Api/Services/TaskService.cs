@@ -35,7 +35,7 @@ public sealed class TaskService(
             project.TeamId,
             creatorId,
             cancellationToken);
-        if (accessStatus == TeamAccessStatus.NotMember)
+        if (accessStatus == TeamAccessStatus.Forbidden)
         {
             return new TaskOperationResult<TaskResponse>(TaskOperationStatus.Forbidden, null);
         }
@@ -91,7 +91,7 @@ public sealed class TaskService(
             project.TeamId,
             userId,
             cancellationToken);
-        if (accessStatus == TeamAccessStatus.NotMember)
+        if (accessStatus == TeamAccessStatus.Forbidden)
         {
             return new TaskOperationResult<TaskListResponse>(TaskOperationStatus.Forbidden, null);
         }

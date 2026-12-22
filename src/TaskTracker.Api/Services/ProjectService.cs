@@ -17,9 +17,12 @@ public sealed class ProjectService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus != TeamAccessStatus.Member)
+        if (accessStatus != TeamAccessStatus.Owner)
         {
-            return new ProjectOperationResult<ProjectResponse>(accessStatus, null);
+            var failureStatus = accessStatus == TeamAccessStatus.TeamNotFound
+                ? TeamAccessStatus.TeamNotFound
+                : TeamAccessStatus.Forbidden;
+            return new ProjectOperationResult<ProjectResponse>(failureStatus, null);
         }
 
         var createdAt = DateTime.UtcNow;
@@ -36,7 +39,7 @@ public sealed class ProjectService(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new ProjectOperationResult<ProjectResponse>(
-            TeamAccessStatus.Member,
+            TeamAccessStatus.Owner,
             ToResponse(project));
     }
 
@@ -46,7 +49,7 @@ public sealed class ProjectService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus != TeamAccessStatus.Member)
+        if (accessStatus is TeamAccessStatus.TeamNotFound or TeamAccessStatus.Forbidden)
         {
             return new ProjectOperationResult<ProjectListResponse>(accessStatus, null);
         }
@@ -57,7 +60,7 @@ public sealed class ProjectService(
             .ToListAsync(cancellationToken);
 
         return new ProjectOperationResult<ProjectListResponse>(
-            TeamAccessStatus.Member,
+            accessStatus,
             new ProjectListResponse(projects.Select(ToResponse).ToArray()));
     }
 

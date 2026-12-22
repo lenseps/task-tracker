@@ -25,7 +25,7 @@ public sealed class CommentService(
             task.TeamId,
             authorId,
             cancellationToken);
-        if (accessStatus == TeamAccessStatus.NotMember)
+        if (accessStatus == TeamAccessStatus.Forbidden)
         {
             return new CommentOperationResult<CommentResponse>(CommentOperationStatus.Forbidden, null);
         }
@@ -67,7 +67,7 @@ public sealed class CommentService(
             task.TeamId,
             userId,
             cancellationToken);
-        if (accessStatus == TeamAccessStatus.NotMember)
+        if (accessStatus == TeamAccessStatus.Forbidden)
         {
             return new CommentOperationResult<CommentListResponse>(CommentOperationStatus.Forbidden, null);
         }

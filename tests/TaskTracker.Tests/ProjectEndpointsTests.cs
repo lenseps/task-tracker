@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TaskTracker.Api.Contracts;
 using TaskTracker.Core.Entities;
+using TaskTracker.Core.Enums;
 using TaskTracker.Infrastructure.Data;
 using TaskTracker.Infrastructure.Identity;
 
@@ -30,10 +31,10 @@ public sealed class ProjectEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task TeamMemberCanCreateAndListProjectsForRouteTeam()
+    public async Task TeamOwnerCanCreateAndListProjectsForRouteTeam()
     {
         var user = await CreateUserAsync("member@example.com", "member");
-        var team = await CreateTeamWithMemberAsync(user.Id);
+        var team = await CreateTeamWithMemberAsync(user.Id, TeamRole.Owner);
         using var client = await CreateAuthenticatedClientAsync(user);
 
         using var createResponse = await client.PostAsJsonAsync(
@@ -70,6 +71,33 @@ public sealed class ProjectEndpointsTests : IDisposable
         Assert.Equal(team.Id, persistedProject.TeamId);
         Assert.Equal(createdProject.Name, persistedProject.Name);
         Assert.Equal(createdProject.Description, persistedProject.Description);
+    }
+
+    [Fact]
+    public async Task TeamMemberCannotCreateProjectsButCanListThem()
+    {
+        var owner = await CreateUserAsync("owner@example.com", "owner");
+        var member = await CreateUserAsync("member@example.com", "member");
+        var team = await CreateTeamWithMemberAsync(owner.Id, TeamRole.Owner);
+        await AddTeamMemberAsync(team.Id, member.Id);
+        using var ownerClient = await CreateAuthenticatedClientAsync(owner);
+
+        using var ownerCreateResponse = await ownerClient.PostAsJsonAsync(
+            ProjectsPath(team.Id),
+            new { name = "Project", description = "Project description" });
+        Assert.Equal(HttpStatusCode.Created, ownerCreateResponse.StatusCode);
+
+        using var memberClient = await CreateAuthenticatedClientAsync(member);
+        using var memberCreateResponse = await memberClient.PostAsJsonAsync(
+            ProjectsPath(team.Id),
+            new { name = "Forbidden", description = "Should not be saved" });
+        using var memberListResponse = await memberClient.GetAsync(ProjectsPath(team.Id));
+
+        Assert.Equal(HttpStatusCode.Forbidden, memberCreateResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, memberListResponse.StatusCode);
+        var projects = await memberListResponse.Content.ReadFromJsonAsync<ProjectListResponse>();
+        Assert.NotNull(projects);
+        Assert.Equal("Project", Assert.Single(projects.Projects).Name);
     }
 
     [Fact]
@@ -177,7 +205,7 @@ public sealed class ProjectEndpointsTests : IDisposable
         return user;
     }
 
-    private async Task<Team> CreateTeamWithMemberAsync(Guid userId)
+    private async Task<Team> CreateTeamWithMemberAsync(Guid userId, TeamRole role = TeamRole.Member)
     {
         var team = new Team
         {
@@ -191,7 +219,7 @@ public sealed class ProjectEndpointsTests : IDisposable
             Id = Guid.NewGuid(),
             TeamId = team.Id,
             UserId = userId,
-            Role = TaskTracker.Core.Enums.TeamRole.Member,
+            Role = role,
             JoinedAt = DateTime.UtcNow
         };
 
@@ -200,5 +228,20 @@ public sealed class ProjectEndpointsTests : IDisposable
         context.AddRange(team, member);
         await context.SaveChangesAsync();
         return team;
+    }
+
+    private async Task AddTeamMemberAsync(Guid teamId, Guid userId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        context.TeamMembers.Add(new TeamMember
+        {
+            Id = Guid.NewGuid(),
+            TeamId = teamId,
+            UserId = userId,
+            Role = TeamRole.Member,
+            JoinedAt = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
     }
 }

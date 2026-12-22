@@ -17,9 +17,12 @@ public sealed class LabelService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus != TeamAccessStatus.Member)
+        if (accessStatus != TeamAccessStatus.Owner)
         {
-            return new LabelOperationResult<LabelResponse>(accessStatus, null);
+            var failureStatus = accessStatus == TeamAccessStatus.TeamNotFound
+                ? TeamAccessStatus.TeamNotFound
+                : TeamAccessStatus.Forbidden;
+            return new LabelOperationResult<LabelResponse>(failureStatus, null);
         }
 
         var label = new Label
@@ -34,7 +37,7 @@ public sealed class LabelService(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new LabelOperationResult<LabelResponse>(
-            TeamAccessStatus.Member,
+            TeamAccessStatus.Owner,
             ToResponse(label));
     }
 
@@ -44,7 +47,7 @@ public sealed class LabelService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus != TeamAccessStatus.Member)
+        if (accessStatus is TeamAccessStatus.TeamNotFound or TeamAccessStatus.Forbidden)
         {
             return new LabelOperationResult<LabelListResponse>(accessStatus, null);
         }
@@ -57,7 +60,7 @@ public sealed class LabelService(
             .ToListAsync(cancellationToken);
 
         return new LabelOperationResult<LabelListResponse>(
-            TeamAccessStatus.Member,
+            accessStatus,
             new LabelListResponse(labels.Select(ToResponse).ToArray()));
     }
 
