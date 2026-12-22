@@ -3,6 +3,7 @@ import {
   api,
   ApiError,
   type ProjectResponse,
+  type TaskRequest,
   type TaskResponse,
   type TeamListItemResponse,
   type TeamMemberResponse,
@@ -275,6 +276,95 @@ function formatDate(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
+}
+
+function formatTimestamp(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Unavailable'
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function toDateTimeLocal(value: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (part: number): string => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function parseDueDate(value: string): string | null {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+function isTaskStatus(value: string): value is TaskResponse['status'] {
+  return value === 'ToDo' || value === 'InProgress' || value === 'InReview' || value === 'Done'
+}
+
+function readTaskRequest(values: FormData, errorElement: HTMLElement): TaskRequest | null {
+  const title = String(values.get('title') ?? '').trim()
+  const description = String(values.get('description') ?? '').trim()
+  const status = String(values.get('status') ?? '')
+  const dueDateValue = String(values.get('dueDate') ?? '')
+  const assigneeIdValue = String(values.get('assigneeId') ?? '')
+
+  if (!title || !description) {
+    showError(errorElement, new Error('Task title and description are required.'))
+    return null
+  }
+  if (!isTaskStatus(status)) {
+    showError(errorElement, new Error('Choose a valid task status.'))
+    return null
+  }
+  const dueDate = parseDueDate(dueDateValue)
+  if (dueDateValue && !dueDate) {
+    showError(errorElement, new Error('Enter a valid due date.'))
+    return null
+  }
+
+  return {
+    title,
+    description,
+    status,
+    dueDate,
+    assigneeId: assigneeIdValue || null,
+  }
+}
+
+function formatTaskStatus(status: TaskResponse['status']): string {
+  return status.replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
+function memberDisplayName(members: TeamMemberResponse[], userId: string): string {
+  const member = members.find((item) => item.userId.toLowerCase() === userId.toLowerCase())
+  if (!member) return 'Member information unavailable'
+  const name = member.userName?.trim() || member.email || 'Team member'
+  return member.userId.toLowerCase() === currentUser?.id.toLowerCase() ? `${name} (you)` : name
+}
+
+function renderAssigneeOptions(
+  members: TeamMemberResponse[],
+  selectedId: string | null,
+): string {
+  const hasSelectedMember = selectedId !== null &&
+    members.some((member) => member.userId.toLowerCase() === selectedId.toLowerCase())
+  const options = [
+    `<option value=""${selectedId === null ? ' selected' : ''}>Unassigned</option>`,
+    ...members.map((member) => {
+      const name = member.userName?.trim() || member.email || 'Team member'
+      const email = member.userName && member.email ? ` (${member.email})` : ''
+      const selected = member.userId.toLowerCase() === selectedId?.toLowerCase()
+        ? ' selected'
+        : ''
+      return `<option value="${escapeHtml(member.userId)}"${selected}>${escapeHtml(`${name}${email}`)}</option>`
+    }),
+  ]
+
+  if (selectedId !== null && !hasSelectedMember) {
+    options.push(`<option value="${escapeHtml(selectedId)}" selected>Unavailable team member</option>`)
+  }
+  return options.join('')
 }
 
 function renderTeamCards(teams: TeamListItemResponse[]): string {
@@ -885,13 +975,18 @@ function renderMemberList(members: TeamMemberResponse[], canManage: boolean): st
   }).join('')
 }
 
-function renderTaskList(tasks: TaskResponse[]): string {
+function renderTaskList(
+  tasks: TaskResponse[],
+  teamId: string,
+  projectId: string,
+  members: TeamMemberResponse[],
+): string {
   if (tasks.length === 0) {
     return '<div class="empty-state"><h3>This project doesn’t have any tasks yet.</h3></div>'
   }
 
   return tasks.map((task) => `
-    <article class="task-row">
+    <a class="task-row task-card" href="/teams/${encodeURIComponent(teamId)}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}" data-route>
       <div class="task-summary">
         <h3>${escapeHtml(task.title)}</h3>
         ${task.description ? `<p>${escapeHtml(task.description)}</p>` : ''}
@@ -899,21 +994,19 @@ function renderTaskList(tasks: TaskResponse[]): string {
       <div class="task-status">
         <span class="task-field-label">Status</span>
         <span class="task-status-badge task-status-badge--${task.status.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}">
-          ${escapeHtml(task.status.replace(/([a-z])([A-Z])/g, '$1 $2'))}
+          ${escapeHtml(formatTaskStatus(task.status))}
         </span>
       </div>
       <div class="task-meta">
         <span class="task-field-label">Assignee</span>
-        <span>${task.assigneeId ? 'Assigned' : 'Unassigned'}</span>
+        <span>${escapeHtml(task.assigneeId ? memberDisplayName(members, task.assigneeId) : 'Unassigned')}</span>
       </div>
       <div class="task-meta">
         <span class="task-field-label">Due date</span>
         <span>${escapeHtml(task.dueDate ? formatDate(task.dueDate) || 'Date unavailable' : 'No due date')}</span>
       </div>
-      <button class="button button--quiet button--small" type="button" disabled title="Task details will be available in a later stage.">
-        Open task (coming soon)
-      </button>
-    </article>
+      <span class="task-open-hint">Open task&nbsp; →</span>
+    </a>
   `).join('')
 }
 
@@ -986,7 +1079,55 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
                 <h2 id="project-tasks-title">Tasks</h2>
                 <p>Tasks currently in this project.</p>
               </div>
+              <button class="button button--primary" id="toggle-create-task" type="button" aria-expanded="false">
+                <span aria-hidden="true">＋</span> New task
+              </button>
             </div>
+            <section class="task-create-panel" id="task-create-panel" hidden aria-labelledby="create-task-title">
+              <div class="panel-heading">
+                <div>
+                  <span class="eyebrow">Team task</span>
+                  <h2 id="create-task-title">Create a task</h2>
+                </div>
+                <button class="icon-button" id="close-create-task" type="button" aria-label="Close task form">×</button>
+              </div>
+              <div id="create-task-error" hidden></div>
+              <form id="create-task-form" class="task-form">
+                <label class="field">
+                  <span>Title</span>
+                  <input name="title" type="text" maxlength="200" required />
+                </label>
+                <label class="field">
+                  <span>Description</span>
+                  <textarea name="description" rows="3" maxlength="5000" required></textarea>
+                </label>
+                <div class="task-form__options">
+                  <label class="field">
+                    <span>Status</span>
+                    <select name="status" required>
+                      <option value="ToDo">To do</option>
+                      <option value="InProgress">In progress</option>
+                      <option value="InReview">In review</option>
+                      <option value="Done">Done</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Due date</span>
+                    <input name="dueDate" type="datetime-local" />
+                  </label>
+                  <label class="field">
+                    <span>Assignee</span>
+                    <select name="assigneeId">
+                      <option value="">Unassigned</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <button class="button button--quiet" id="cancel-create-task" type="button">Cancel</button>
+                  <button class="button button--primary" type="submit">Create task</button>
+                </div>
+              </form>
+            </section>
             <div id="project-tasks-error" hidden></div>
             <div id="project-tasks-state" class="team-state" role="status" aria-live="polite">
               <span class="loading-dot"></span> Loading tasks…
@@ -1019,10 +1160,58 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
   })
 
   let project: ProjectResponse | null = null
+  let teamMembers: TeamMemberResponse[] = []
   const editPanel = app.querySelector<HTMLElement>('#edit-project-panel')
   const editToggle = app.querySelector<HTMLButtonElement>('#edit-project-toggle')
   const editForm = app.querySelector<HTMLFormElement>('#edit-project-form')
   const feedback = app.querySelector<HTMLElement>('#project-feedback')
+  const taskCreatePanel = app.querySelector<HTMLElement>('#task-create-panel')
+  const taskCreateToggle = app.querySelector<HTMLButtonElement>('#toggle-create-task')
+  const taskCreateForm = app.querySelector<HTMLFormElement>('#create-task-form')
+  const taskCreateError = app.querySelector<HTMLElement>('#create-task-error')
+  const setTaskCreateFormVisible = (visible: boolean): void => {
+    if (!taskCreatePanel || !taskCreateToggle) return
+    taskCreatePanel.hidden = !visible
+    taskCreateToggle.setAttribute('aria-expanded', String(visible))
+    if (visible) taskCreatePanel.querySelector<HTMLInputElement>('input[name="title"]')?.focus()
+  }
+
+  taskCreateToggle?.addEventListener('click', () => {
+    setTaskCreateFormVisible(Boolean(taskCreatePanel?.hidden))
+    if (taskCreateError) clearError(taskCreateError)
+  })
+  app.querySelector<HTMLButtonElement>('#close-create-task')?.addEventListener('click', () => {
+    setTaskCreateFormVisible(false)
+  })
+  app.querySelector<HTMLButtonElement>('#cancel-create-task')?.addEventListener('click', () => {
+    taskCreateForm?.reset()
+    if (taskCreateError) clearError(taskCreateError)
+    setTaskCreateFormVisible(false)
+  })
+  taskCreateForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (!project || !taskCreateForm.reportValidity() || !taskCreateError) return
+    clearError(taskCreateError)
+    const request = readTaskRequest(new FormData(taskCreateForm), taskCreateError)
+    if (!request) return
+    const submitButton = taskCreateForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submitButton) submitButton.disabled = true
+    void api.createTask(projectId, request)
+      .then(async () => {
+        if (version !== renderVersion) return
+        taskCreateForm.reset()
+        setTaskCreateFormVisible(false)
+        await loadProjectTasks()
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && taskCreateError.isConnected) showError(taskCreateError, error)
+      })
+      .finally(() => {
+        if (submitButton?.isConnected) submitButton.disabled = false
+      })
+  })
+
   const setEditFormVisible = (visible: boolean): void => {
     if (!editPanel || !editToggle) return
     editPanel.hidden = !visible
@@ -1115,9 +1304,10 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
     if (!loading || !pageError) return
 
     try {
-      const [teamsResponse, projectsResponse] = await Promise.all([
+      const [teamsResponse, projectsResponse, membersResponse] = await Promise.all([
         api.getTeams(),
         api.getTeamProjects(teamId),
+        api.getTeamMembers(teamId),
       ])
       if (version !== renderVersion || !loading.isConnected) return
 
@@ -1128,12 +1318,14 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
         item.teamId.toLowerCase() === teamId.toLowerCase(),
       ) ?? null
       if (!project) throw new ApiError(404, 'The project was not found in this team.')
+      teamMembers = membersResponse.members
 
       const projectContent = app.querySelector<HTMLElement>('#project-content')
       const teamName = app.querySelector<HTMLElement>('#project-team-name')
       const projectName = app.querySelector<HTMLElement>('#project-name')
       const projectDescription = app.querySelector<HTMLElement>('#project-description')
       const ownerControls = app.querySelector<HTMLElement>('#project-owner-controls')
+      const assigneeSelect = taskCreateForm?.querySelector<HTMLSelectElement>('select[name="assigneeId"]')
       const nameInput = editForm?.querySelector<HTMLInputElement>('input[name="name"]')
       const descriptionInput = editForm?.querySelector<HTMLTextAreaElement>('textarea[name="description"]')
       if (!projectContent || !teamName || !projectName || !projectDescription || !ownerControls) return
@@ -1142,6 +1334,7 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
       projectName.textContent = project.name
       projectDescription.textContent = project.description || 'No description provided.'
       ownerControls.hidden = team.role !== 'Owner'
+      if (assigneeSelect) assigneeSelect.innerHTML = renderAssigneeOptions(teamMembers, null)
       if (nameInput) nameInput.value = project.name
       if (descriptionInput) descriptionInput.value = project.description
       projectContent.hidden = false
@@ -1174,7 +1367,7 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
         state.hidden = false
         return
       }
-      taskList.innerHTML = renderTaskList(response.tasks)
+      taskList.innerHTML = renderTaskList(response.tasks, teamId, projectId, teamMembers)
       taskList.hidden = false
     } catch (error) {
       if (version !== renderVersion) return
@@ -1182,6 +1375,290 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
       state.hidden = true
       showError(tasksError, error)
     }
+  }
+}
+
+function renderTaskDetails(teamId: string, projectId: string, taskId: string, version: number): void {
+  const userName = currentUser?.userName ?? ''
+  const email = currentUser?.email ?? ''
+  app.innerHTML = `
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/teams" data-route>
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>TaskTracker</span>
+        </a>
+        <div class="topbar__account">
+          <span class="avatar" aria-hidden="true">${escapeHtml(initials(userName || email))}</span>
+          <span class="account-name">${escapeHtml(userName)}</span>
+          <button class="button button--quiet button--small" id="logout-button" type="button">Sign out</button>
+        </div>
+      </header>
+      <main class="workspace">
+        <a class="back-link" href="/teams/${encodeURIComponent(teamId)}/projects/${encodeURIComponent(projectId)}" data-route>
+          <span aria-hidden="true">←</span> Back to project
+        </a>
+        <div id="task-page-error" hidden></div>
+        <div id="task-loading" class="team-page-state" role="status" aria-live="polite">
+          <span class="loading-dot"></span> Loading task…
+        </div>
+        <article id="task-content" hidden>
+          <header class="task-details-header">
+            <div>
+              <span class="eyebrow" id="task-project-name"></span>
+              <h1 id="task-title"></h1>
+              <p id="task-description"></p>
+            </div>
+            <div class="task-actions" id="task-controls" hidden>
+              <span id="task-status"></span>
+              <button class="button button--quiet" id="edit-task-toggle" type="button" aria-expanded="false">
+                Edit task
+              </button>
+              <button class="button button--danger" id="delete-task-button" type="button">Delete task</button>
+            </div>
+          </header>
+          <div class="task-details-grid">
+            <div><dt>Assignee</dt><dd id="task-assignee"></dd></div>
+            <div><dt>Author</dt><dd id="task-author"></dd></div>
+            <div><dt>Due date</dt><dd id="task-due-date"></dd></div>
+            <div><dt>Created</dt><dd id="task-created-at"></dd></div>
+            <div><dt>Last updated</dt><dd id="task-updated-at"></dd></div>
+          </div>
+          <div id="task-feedback" hidden></div>
+          <section class="edit-task-panel" id="edit-task-panel" hidden aria-labelledby="edit-task-heading">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Team task</span>
+                <h2 id="edit-task-heading">Edit task</h2>
+              </div>
+              <button class="icon-button" id="close-edit-task" type="button" aria-label="Close task editor">×</button>
+            </div>
+            <form id="edit-task-form" class="task-form">
+              <label class="field">
+                <span>Title</span>
+                <input name="title" type="text" maxlength="200" required />
+              </label>
+              <label class="field">
+                <span>Description</span>
+                <textarea name="description" rows="3" maxlength="5000" required></textarea>
+              </label>
+              <div class="task-form__options">
+                <label class="field">
+                  <span>Status</span>
+                  <select name="status" required>
+                    <option value="ToDo">To do</option>
+                    <option value="InProgress">In progress</option>
+                    <option value="InReview">In review</option>
+                    <option value="Done">Done</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Due date</span>
+                  <input name="dueDate" type="datetime-local" />
+                </label>
+                <label class="field">
+                  <span>Assignee</span>
+                  <select name="assigneeId"></select>
+                </label>
+              </div>
+              <div class="form-actions">
+                <button class="button button--quiet" id="cancel-edit-task" type="button">Cancel</button>
+                <button class="button button--primary" type="submit">Save changes</button>
+              </div>
+            </form>
+          </section>
+        </article>
+      </main>
+    </div>
+  `
+
+  app.querySelector<HTMLButtonElement>('#logout-button')?.addEventListener('click', (event) => {
+    const button = event.currentTarget
+    const pageError = app.querySelector<HTMLElement>('#task-page-error')
+    if (!(button instanceof HTMLButtonElement) || !pageError) return
+    button.disabled = true
+    clearError(pageError)
+    void api.logout()
+      .then(() => {
+        currentUser = null
+        authNotice = null
+        navigate('/login', true)
+      })
+      .catch((error: unknown) => {
+        if (!redirectForExpiredSession(error)) showError(pageError, error)
+      })
+      .finally(() => {
+        if (button.isConnected) button.disabled = false
+      })
+  })
+
+  let project: ProjectResponse | null = null
+  let task: TaskResponse | null = null
+  let teamMembers: TeamMemberResponse[] = []
+  const editPanel = app.querySelector<HTMLElement>('#edit-task-panel')
+  const editToggle = app.querySelector<HTMLButtonElement>('#edit-task-toggle')
+  const editForm = app.querySelector<HTMLFormElement>('#edit-task-form')
+  const feedback = app.querySelector<HTMLElement>('#task-feedback')
+  const setEditFormVisible = (visible: boolean): void => {
+    if (!editPanel || !editToggle) return
+    editPanel.hidden = !visible
+    editToggle.setAttribute('aria-expanded', String(visible))
+    if (visible) editPanel.querySelector<HTMLInputElement>('input[name="title"]')?.focus()
+    if (!visible && feedback) clearError(feedback)
+  }
+
+  editToggle?.addEventListener('click', () => {
+    if (task) populateTaskForm(task)
+    setEditFormVisible(Boolean(editPanel?.hidden))
+  })
+  app.querySelector<HTMLButtonElement>('#close-edit-task')?.addEventListener('click', () => {
+    setEditFormVisible(false)
+  })
+  app.querySelector<HTMLButtonElement>('#cancel-edit-task')?.addEventListener('click', () => {
+    setEditFormVisible(false)
+  })
+
+  editForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (!task || !editForm.reportValidity() || !feedback) return
+    clearError(feedback)
+    const values = new FormData(editForm)
+    const request = readTaskRequest(values, feedback)
+    if (!request) return
+
+    const submitButton = editForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submitButton) submitButton.disabled = true
+    void api.updateTask(taskId, request)
+      .then(async (updatedTask) => {
+        if (version !== renderVersion) return
+        task = updatedTask
+        updateTaskView(updatedTask)
+        setEditFormVisible(false)
+        await refreshTaskDetails()
+        if (feedback) {
+          feedback.innerHTML = '<div class="alert alert--notice" role="status">Task updated.</div>'
+          feedback.hidden = false
+        }
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && feedback?.isConnected) showError(feedback, error)
+      })
+      .finally(() => {
+        if (submitButton?.isConnected) submitButton.disabled = false
+      })
+  })
+
+  app.querySelector<HTMLButtonElement>('#delete-task-button')?.addEventListener('click', (event) => {
+    const button = event.currentTarget
+    if (!(button instanceof HTMLButtonElement) || !task) return
+    if (!window.confirm(`Delete "${task.title}"? This action cannot be undone.`)) return
+
+    button.disabled = true
+    if (feedback) clearError(feedback)
+    void api.deleteTask(taskId)
+      .then(() => {
+        if (version === renderVersion) {
+          navigate(`/teams/${encodeURIComponent(teamId)}/projects/${encodeURIComponent(projectId)}`)
+        }
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && feedback?.isConnected) showError(feedback, error)
+      })
+      .finally(() => {
+        if (button.isConnected) button.disabled = false
+      })
+  })
+
+  void loadTask()
+
+  function populateTaskForm(value: TaskResponse): void {
+    const title = editForm?.querySelector<HTMLInputElement>('input[name="title"]')
+    const description = editForm?.querySelector<HTMLTextAreaElement>('textarea[name="description"]')
+    const status = editForm?.querySelector<HTMLSelectElement>('select[name="status"]')
+    const dueDate = editForm?.querySelector<HTMLInputElement>('input[name="dueDate"]')
+    const assignee = editForm?.querySelector<HTMLSelectElement>('select[name="assigneeId"]')
+    if (title) title.value = value.title
+    if (description) description.value = value.description
+    if (status) status.value = value.status
+    if (dueDate) dueDate.value = toDateTimeLocal(value.dueDate)
+    if (assignee) assignee.innerHTML = renderAssigneeOptions(teamMembers, value.assigneeId)
+  }
+
+  function updateTaskView(value: TaskResponse): void {
+    const title = app.querySelector<HTMLElement>('#task-title')
+    const description = app.querySelector<HTMLElement>('#task-description')
+    const status = app.querySelector<HTMLElement>('#task-status')
+    const assignee = app.querySelector<HTMLElement>('#task-assignee')
+    const author = app.querySelector<HTMLElement>('#task-author')
+    const dueDate = app.querySelector<HTMLElement>('#task-due-date')
+    const createdAt = app.querySelector<HTMLElement>('#task-created-at')
+    const updatedAt = app.querySelector<HTMLElement>('#task-updated-at')
+    if (!title || !description || !status || !assignee || !author || !dueDate || !createdAt || !updatedAt) return
+
+    title.textContent = value.title
+    description.textContent = value.description || 'No description provided.'
+    status.innerHTML = `<span class="task-status-badge task-status-badge--${value.status.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}">${escapeHtml(formatTaskStatus(value.status))}</span>`
+    assignee.textContent = value.assigneeId
+      ? memberDisplayName(teamMembers, value.assigneeId)
+      : 'Unassigned'
+    author.textContent = memberDisplayName(teamMembers, value.createdById)
+    dueDate.textContent = value.dueDate ? formatDate(value.dueDate) || 'Date unavailable' : 'No due date'
+    createdAt.textContent = formatTimestamp(value.createdAt)
+    updatedAt.textContent = formatTimestamp(value.updatedAt)
+    populateTaskForm(value)
+  }
+
+  async function loadTask(): Promise<void> {
+    const loading = app.querySelector<HTMLElement>('#task-loading')
+    const pageError = app.querySelector<HTMLElement>('#task-page-error')
+    if (!loading || !pageError) return
+
+    try {
+      const projectsResponse = await api.getTeamProjects(teamId)
+      if (version !== renderVersion || !loading.isConnected) return
+      project = projectsResponse.projects.find((item) =>
+        item.id.toLowerCase() === projectId.toLowerCase() &&
+        item.teamId.toLowerCase() === teamId.toLowerCase(),
+      ) ?? null
+      if (!project) throw new ApiError(404, 'The project was not found in this team.')
+
+      const [tasksResponse, membersResponse] = await Promise.all([
+        api.getProjectTasks(projectId),
+        api.getTeamMembers(teamId),
+      ])
+      if (version !== renderVersion || !loading.isConnected) return
+      task = tasksResponse.tasks.find((item) => item.id.toLowerCase() === taskId.toLowerCase()) ?? null
+      if (!task) throw new ApiError(404, 'The task was not found in this project.')
+      teamMembers = membersResponse.members
+
+      const projectName = app.querySelector<HTMLElement>('#task-project-name')
+      const projectLink = app.querySelector<HTMLAnchorElement>('.back-link')
+      const content = app.querySelector<HTMLElement>('#task-content')
+      const controls = app.querySelector<HTMLElement>('#task-controls')
+      if (!projectName || !projectLink || !content || !controls) return
+
+      projectName.textContent = project.name
+      projectLink.setAttribute('aria-label', `Back to ${project.name}`)
+      controls.hidden = false
+      updateTaskView(task)
+      content.hidden = false
+      loading.hidden = true
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      loading.hidden = true
+      showError(pageError, error)
+    }
+  }
+
+  async function refreshTaskDetails(): Promise<void> {
+    const response = await api.getProjectTasks(projectId)
+    const updatedTask = response.tasks.find((item) => item.id.toLowerCase() === taskId.toLowerCase())
+    if (!updatedTask) throw new ApiError(404, 'The task was not found in this project.')
+    task = updatedTask
+    updateTaskView(updatedTask)
   }
 }
 
@@ -1211,6 +1688,11 @@ function render(): void {
     const teamRoute = /^\/teams\/([^/]+)$/.exec(path)
     if (teamRoute) {
       renderTeamDetails(teamRoute[1], renderVersion)
+      return
+    }
+    const taskRoute = /^\/teams\/([^/]+)\/projects\/([^/]+)\/tasks\/([^/]+)$/.exec(path)
+    if (taskRoute) {
+      renderTaskDetails(taskRoute[1], taskRoute[2], taskRoute[3], renderVersion)
       return
     }
     const projectRoute = /^\/teams\/([^/]+)\/projects\/([^/]+)$/.exec(path)

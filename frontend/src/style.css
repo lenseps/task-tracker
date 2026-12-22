@@ -32,7 +32,8 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 
@@ -45,6 +46,11 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
+  outline: 3px solid rgb(81 71 217 / 35%);
+  outline-offset: 2px;
+}
+
+select:focus-visible {
   outline: 3px solid rgb(81 71 217 / 35%);
   outline-offset: 2px;
 }
@@ -296,7 +302,8 @@ button:disabled {
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   width: 100%;
   min-height: 47px;
   padding: 11px 13px;
@@ -314,13 +321,19 @@ button:disabled {
   resize: vertical;
 }
 
+.field select {
+  min-height: 47px;
+  padding: 11px 13px;
+}
+
 .field input::placeholder,
 .field textarea::placeholder {
   color: #a4adbb;
 }
 
 .field input:focus,
-.field textarea:focus {
+.field textarea:focus,
+.field select:focus {
   border-color: #8279eb;
   box-shadow: 0 0 0 3px rgb(81 71 217 / 9%);
   outline: none;
@@ -868,7 +881,9 @@ button:disabled {
 }
 
 .create-project-panel,
-.edit-project-panel {
+.edit-project-panel,
+.task-create-panel,
+.edit-task-panel {
   max-width: 680px;
   margin: 0 0 24px;
   padding: 23px;
@@ -1018,9 +1033,111 @@ button:disabled {
   color: #315d9e;
 }
 
-.task-row button:disabled {
-  cursor: not-allowed;
+.task-card {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.task-card:hover {
+  transform: translateY(-1px);
+  border-color: #d4d1ff;
+  box-shadow: 0 8px 22px rgb(42 47 82 / 7%);
+}
+
+.task-open-hint {
+  justify-self: end;
+  color: #5a55bb;
+  font-size: 11px;
+  font-weight: 700;
   white-space: nowrap;
+}
+
+.task-create-panel {
+  margin-bottom: 22px;
+}
+
+.task-form {
+  display: grid;
+  gap: 17px;
+}
+
+.task-form__options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.task-details-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 25px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.task-details-header h1 {
+  margin: 8px 0 7px;
+  color: var(--ink);
+  font-family: Manrope, 'Segoe UI', sans-serif;
+  font-size: clamp(30px, 5vw, 40px);
+  letter-spacing: -1.5px;
+  overflow-wrap: anywhere;
+}
+
+.task-details-header p {
+  max-width: 700px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.task-details-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.task-details-grid > div {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+}
+
+.task-details-grid dt {
+  margin-bottom: 7px;
+  color: #818b9b;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+}
+
+.task-details-grid dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #3d485b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.edit-task-panel {
+  margin-top: 18px;
 }
 
 .loading-screen {
@@ -1116,8 +1233,16 @@ button:disabled {
     grid-column: 1 / -1;
   }
 
-  .task-row > button {
+  .task-open-hint {
     justify-self: end;
+  }
+
+  .task-form__options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .task-details-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1225,9 +1350,27 @@ button:disabled {
     justify-content: flex-start;
   }
 
+  .task-details-header {
+    flex-direction: column;
+  }
+
+  .task-actions {
+    justify-content: flex-start;
+  }
+
   .create-project-panel,
-  .edit-project-panel {
+  .edit-project-panel,
+  .task-create-panel,
+  .edit-task-panel {
     padding: 18px;
+  }
+
+  .task-form__options {
+    grid-template-columns: 1fr;
+  }
+
+  .task-details-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .team-role-card {

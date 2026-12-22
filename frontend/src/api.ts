@@ -64,6 +64,14 @@ export interface TaskListResponse {
   tasks: TaskResponse[]
 }
 
+export interface TaskRequest {
+  title: string
+  description: string
+  status: TaskResponse['status']
+  assigneeId: string | null
+  dueDate: string | null
+}
+
 export interface ValidationErrors {
   [field: string]: string[]
 }
@@ -120,7 +128,7 @@ function defaultErrorMessage(status: number): string {
     case 404:
       return 'The requested resource was not found.'
     case 409:
-      return 'This change conflicts with the current team membership. Refresh the page and try again.'
+      return 'This change conflicts with the current resource state. Refresh the page and try again.'
     case 400:
       return 'Please review the information and try again.'
     default:
@@ -275,5 +283,25 @@ export const api = {
     return request<TaskListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/tasks`,
     )
+  },
+
+  createTask(projectId: string, task: TaskRequest): Promise<TaskResponse> {
+    return postJson<TaskResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/tasks`,
+      task,
+    )
+  },
+
+  updateTask(taskId: string, task: TaskRequest): Promise<TaskResponse> {
+    return request<TaskResponse>(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(task),
+    })
+  },
+
+  deleteTask(taskId: string): Promise<void> {
+    return request<void>(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: 'DELETE',
+    })
   },
 }
