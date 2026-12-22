@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using TaskTracker.Api.Contracts;
@@ -28,6 +29,17 @@ public static class TaskEndpoints
             .WithSummary("List tasks in a project.")
             .WithDescription("Returns tasks if the authenticated user belongs to the project's team.")
             .Produces<TaskListResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
+        endpoints.MapGet("/api/tasks", SearchAsync)
+            .RequireAuthorization()
+            .WithName("SearchTasks")
+            .WithSummary("Search and filter accessible tasks.")
+            .WithDescription("Filters tasks from teams where the authenticated user is a member. Supplied filters are combined.")
+            .Produces<TaskListResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
@@ -138,6 +150,56 @@ public static class TaskEndpoints
 
         var tasks = result.Value
             ?? throw new InvalidOperationException("Task listing succeeded without a response.");
+        return TypedResults.Ok(tasks);
+    }
+
+    private static async Task<Results<
+        Ok<TaskListResponse>,
+        ValidationProblem,
+        NotFound,
+        ForbidHttpResult,
+        UnauthorizedHttpResult>> SearchAsync(
+        [AsParameters] TaskSearchRequest request,
+        ClaimsPrincipal principal,
+        UserManager<ApplicationUser> userManager,
+        ITaskService taskService,
+        CancellationToken cancellationToken)
+    {
+        var user = await userManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var result = await taskService.SearchAsync(user.Id, request, cancellationToken);
+        if (result.Status is TaskOperationStatus.ProjectNotFound or TaskOperationStatus.LabelNotFound)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (result.Status == TaskOperationStatus.Forbidden)
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (result.Status == TaskOperationStatus.InvalidStatus)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.Status)] = ["Status must be Todo, InProgress, Review, or Done."]
+            });
+        }
+
+        if (result.Status == TaskOperationStatus.InvalidDateRange)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.DueDateFrom)] = ["DueDateFrom must be earlier than or equal to DueDateTo."]
+            });
+        }
+
+        var tasks = result.Value
+            ?? throw new InvalidOperationException("Task search succeeded without a task list response.");
         return TypedResults.Ok(tasks);
     }
 

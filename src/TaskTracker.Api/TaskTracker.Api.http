@@ -73,6 +73,9 @@ Content-Type: application/json
 ### List project tasks (send the application cookie from a successful login)
 GET {{TaskTracker.Api_HostAddress}}/api/projects/{{projectId}}/tasks
 
+### Search accessible tasks (all filters optional; combines supplied filters)
+GET {{TaskTracker.Api_HostAddress}}/api/tasks?projectId={{projectId}}&status=Todo&search=first
+
 @taskId = 00000000-0000-0000-0000-000000000003
 
 ### Create a comment (send the application cookie from a successful login)

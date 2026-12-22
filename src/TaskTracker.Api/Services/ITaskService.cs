@@ -9,7 +9,10 @@ public enum TaskOperationStatus
     ProjectNotFound,
     TaskNotFound,
     Forbidden,
-    InvalidAssignee
+    InvalidAssignee,
+    LabelNotFound,
+    InvalidStatus,
+    InvalidDateRange
 }
 
 public sealed record TaskOperationResult<T>(TaskOperationStatus Status, T? Value);
@@ -44,5 +47,10 @@ public interface ITaskService
     Task<TaskOperationResult<TaskListResponse>> GetForProjectAsync(
         Guid projectId,
         Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<TaskOperationResult<TaskListResponse>> SearchAsync(
+        Guid userId,
+        TaskSearchRequest request,
         CancellationToken cancellationToken);
 }
