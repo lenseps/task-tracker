@@ -89,6 +89,39 @@ public sealed class CommentService(
             new CommentListResponse(comments.Select(ToResponse).ToArray()));
     }
 
+    public async Task<CommentOperationStatus> DeleteAsync(
+        Guid commentId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var comment = await dbContext.Comments
+            .Include(item => item.TaskItem)
+            .ThenInclude(task => task.Project)
+            .SingleOrDefaultAsync(item => item.Id == commentId, cancellationToken);
+        if (comment is null)
+        {
+            return CommentOperationStatus.CommentNotFound;
+        }
+
+        var accessStatus = await teamAccessService.GetStatusAsync(
+            comment.TaskItem.Project.TeamId,
+            userId,
+            cancellationToken);
+        if (accessStatus == TeamAccessStatus.Forbidden)
+        {
+            return CommentOperationStatus.Forbidden;
+        }
+
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
+        {
+            return CommentOperationStatus.CommentNotFound;
+        }
+
+        dbContext.Comments.Remove(comment);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return CommentOperationStatus.Success;
+    }
+
     private Task<TaskTeam?> GetTaskTeamAsync(Guid taskId, CancellationToken cancellationToken)
     {
         return dbContext.TaskItems

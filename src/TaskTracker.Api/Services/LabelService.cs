@@ -17,12 +17,14 @@ public sealed class LabelService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
+        {
+            return new LabelOperationResult<LabelResponse>(LabelOperationStatus.TeamNotFound, null);
+        }
+
         if (accessStatus != TeamAccessStatus.Owner)
         {
-            var failureStatus = accessStatus == TeamAccessStatus.TeamNotFound
-                ? TeamAccessStatus.TeamNotFound
-                : TeamAccessStatus.Forbidden;
-            return new LabelOperationResult<LabelResponse>(failureStatus, null);
+            return new LabelOperationResult<LabelResponse>(LabelOperationStatus.Forbidden, null);
         }
 
         var label = new Label
@@ -37,8 +39,43 @@ public sealed class LabelService(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new LabelOperationResult<LabelResponse>(
-            TeamAccessStatus.Owner,
+            LabelOperationStatus.Success,
             ToResponse(label));
+    }
+
+    public async Task<LabelOperationResult<LabelResponse>> UpdateAsync(
+        Guid labelId,
+        Guid userId,
+        string name,
+        string color,
+        CancellationToken cancellationToken)
+    {
+        var label = await dbContext.Labels
+            .SingleOrDefaultAsync(item => item.Id == labelId, cancellationToken);
+        if (label is null)
+        {
+            return new LabelOperationResult<LabelResponse>(LabelOperationStatus.LabelNotFound, null);
+        }
+
+        var accessStatus = await teamAccessService.GetStatusAsync(
+            label.TeamId,
+            userId,
+            cancellationToken);
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
+        {
+            return new LabelOperationResult<LabelResponse>(LabelOperationStatus.TeamNotFound, null);
+        }
+
+        if (accessStatus != TeamAccessStatus.Owner)
+        {
+            return new LabelOperationResult<LabelResponse>(LabelOperationStatus.Forbidden, null);
+        }
+
+        label.Name = name;
+        label.Color = color;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new LabelOperationResult<LabelResponse>(LabelOperationStatus.Success, ToResponse(label));
     }
 
     public async Task<LabelOperationResult<LabelListResponse>> GetForTeamAsync(
@@ -47,9 +84,14 @@ public sealed class LabelService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus is TeamAccessStatus.TeamNotFound or TeamAccessStatus.Forbidden)
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
         {
-            return new LabelOperationResult<LabelListResponse>(accessStatus, null);
+            return new LabelOperationResult<LabelListResponse>(LabelOperationStatus.TeamNotFound, null);
+        }
+
+        if (accessStatus == TeamAccessStatus.Forbidden)
+        {
+            return new LabelOperationResult<LabelListResponse>(LabelOperationStatus.Forbidden, null);
         }
 
         var labels = await dbContext.Labels
@@ -60,7 +102,7 @@ public sealed class LabelService(
             .ToListAsync(cancellationToken);
 
         return new LabelOperationResult<LabelListResponse>(
-            accessStatus,
+            LabelOperationStatus.Success,
             new LabelListResponse(labels.Select(ToResponse).ToArray()));
     }
 

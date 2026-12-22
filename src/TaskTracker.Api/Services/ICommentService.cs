@@ -6,6 +6,7 @@ public enum CommentOperationStatus
 {
     Success,
     TaskNotFound,
+    CommentNotFound,
     Forbidden
 }
 
@@ -21,6 +22,11 @@ public interface ICommentService
 
     Task<CommentOperationResult<CommentListResponse>> GetForTaskAsync(
         Guid taskId,
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<CommentOperationStatus> DeleteAsync(
+        Guid commentId,
         Guid userId,
         CancellationToken cancellationToken);
 }

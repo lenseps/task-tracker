@@ -32,6 +32,16 @@ public static class CommentEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        endpoints.MapDelete("/api/comments/{commentId:guid}", DeleteAsync)
+            .RequireAuthorization()
+            .WithName("DeleteComment")
+            .WithSummary("Delete a comment.")
+            .WithDescription("Deletes a comment if the authenticated user belongs to the comment's task team.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 
@@ -105,5 +115,36 @@ public static class CommentEndpoints
         var comments = result.Value
             ?? throw new InvalidOperationException("Comment listing succeeded without a response.");
         return TypedResults.Ok(comments);
+    }
+
+    private static async Task<Results<
+        NoContent,
+        NotFound,
+        ForbidHttpResult,
+        UnauthorizedHttpResult>> DeleteAsync(
+        Guid commentId,
+        ClaimsPrincipal principal,
+        UserManager<ApplicationUser> userManager,
+        ICommentService commentService,
+        CancellationToken cancellationToken)
+    {
+        var user = await userManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var status = await commentService.DeleteAsync(commentId, user.Id, cancellationToken);
+        if (status == CommentOperationStatus.CommentNotFound)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (status == CommentOperationStatus.Forbidden)
+        {
+            return TypedResults.Forbid();
+        }
+
+        return TypedResults.NoContent();
     }
 }

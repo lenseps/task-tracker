@@ -149,9 +149,58 @@ public sealed class CommentEndpointsTests : IDisposable
         Assert.Empty(await context.Comments.ToListAsync());
     }
 
+    [Fact]
+    public async Task TeamMemberCanDeleteCommentButNonMembersCannot()
+    {
+        var author = await CreateUserAsync("author@example.com", "author");
+        var teamMember = await CreateUserAsync("member@example.com", "member");
+        var nonMember = await CreateUserAsync("nonmember@example.com", "nonmember");
+        var (task, _) = await CreateTaskForMembersAsync(author.Id, teamMember.Id);
+        using var authorClient = await CreateAuthenticatedClientAsync(author);
+        using var memberClient = await CreateAuthenticatedClientAsync(teamMember);
+        using var nonMemberClient = await CreateAuthenticatedClientAsync(nonMember);
+
+        using var createResponse = await authorClient.PostAsJsonAsync(
+            CommentsPath(task.Id),
+            new { content = "Comment to delete" });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var comment = await createResponse.Content.ReadFromJsonAsync<CommentResponse>();
+        Assert.NotNull(comment);
+
+        using var memberDelete = await memberClient.DeleteAsync(CommentPath(comment.Id));
+
+        Assert.Equal(HttpStatusCode.NoContent, memberDelete.StatusCode);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Assert.False(await context.Comments.AnyAsync(item => item.Id == comment.Id));
+        }
+
+        using var secondCreateResponse = await authorClient.PostAsJsonAsync(
+            CommentsPath(task.Id),
+            new { content = "Comment protected from non-members" });
+        Assert.Equal(HttpStatusCode.Created, secondCreateResponse.StatusCode);
+        var secondComment = await secondCreateResponse.Content.ReadFromJsonAsync<CommentResponse>();
+        Assert.NotNull(secondComment);
+
+        using var forbiddenDelete = await nonMemberClient.DeleteAsync(CommentPath(secondComment.Id));
+        using var missingDelete = await memberClient.DeleteAsync(CommentPath(Guid.NewGuid()));
+        using var anonymousClient = CreateClient();
+        using var anonymousDelete = await anonymousClient.DeleteAsync(CommentPath(secondComment.Id));
+
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missingDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousDelete.StatusCode);
+    }
+
     private static string CommentsPath(Guid taskId)
     {
         return $"/api/tasks/{taskId}/comments";
+    }
+
+    private static string CommentPath(Guid commentId)
+    {
+        return $"/api/comments/{commentId}";
     }
 
     private HttpClient CreateClient(bool handleCookies = false)

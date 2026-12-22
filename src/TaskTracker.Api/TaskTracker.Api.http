@@ -98,6 +98,17 @@ Content-Type: application/json
 ### List team labels (send the application cookie from a successful login)
 GET {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/labels
 
+@labelId = 00000000-0000-0000-0000-000000000005
+
+### Update a label (Owner only)
+PUT {{TaskTracker.Api_HostAddress}}/api/labels/{{labelId}}
+Content-Type: application/json
+
+{
+  "name": "updated label",
+  "color": "updated color"
+}
+
 ### List teams for the current user
 GET {{TaskTracker.Api_HostAddress}}/api/teams
 
@@ -144,3 +155,15 @@ Content-Type: application/json
 
 ### Delete a task (Owner or Member)
 DELETE {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}
+
+### Assign a label to a task (Owner or Member)
+POST {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}/labels/{{labelId}}
+
+### List labels assigned to a task (Owner or Member)
+GET {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}/labels
+
+### Remove a label from a task (Owner or Member; retains the label)
+DELETE {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}/labels/{{labelId}}
+
+### Delete a comment (any team member)
+DELETE {{TaskTracker.Api_HostAddress}}/api/comments/00000000-0000-0000-0000-000000000006

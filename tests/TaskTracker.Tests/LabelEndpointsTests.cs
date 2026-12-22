@@ -177,9 +177,82 @@ public sealed class LabelEndpointsTests : IDisposable
         Assert.Empty(await context.Labels.ToListAsync());
     }
 
+    [Fact]
+    public async Task OwnerCanUpdateLabelAndMembersAndNonMembersCannot()
+    {
+        var owner = await CreateUserAsync("owner@example.com", "owner");
+        var member = await CreateUserAsync("member@example.com", "member");
+        var nonMember = await CreateUserAsync("nonmember@example.com", "nonmember");
+        var team = await CreateTeamWithMemberAsync(owner.Id, TeamRole.Owner);
+        await AddTeamMemberAsync(team.Id, member.Id);
+        using var ownerClient = await CreateAuthenticatedClientAsync(owner);
+        using var memberClient = await CreateAuthenticatedClientAsync(member);
+        using var nonMemberClient = await CreateAuthenticatedClientAsync(nonMember);
+
+        using var createResponse = await ownerClient.PostAsJsonAsync(
+            LabelsPath(team.Id),
+            new { name = "old name", color = "old color" });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdLabel = await createResponse.Content.ReadFromJsonAsync<LabelResponse>();
+        Assert.NotNull(createdLabel);
+
+        using var updateResponse = await ownerClient.PutAsJsonAsync(
+            LabelPath(createdLabel.Id),
+            new { name = "updated name", color = "updated color" });
+
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+        var updatedLabel = await updateResponse.Content.ReadFromJsonAsync<LabelResponse>();
+        Assert.NotNull(updatedLabel);
+        Assert.Equal(createdLabel.Id, updatedLabel.Id);
+        Assert.Equal(team.Id, updatedLabel.TeamId);
+        Assert.Equal("updated name", updatedLabel.Name);
+        Assert.Equal("updated color", updatedLabel.Color);
+
+        using var memberUpdate = await memberClient.PutAsJsonAsync(
+            LabelPath(createdLabel.Id),
+            new { name = "member edit", color = "member edit" });
+        using var nonMemberUpdate = await nonMemberClient.PutAsJsonAsync(
+            LabelPath(createdLabel.Id),
+            new { name = "external edit", color = "external edit" });
+        using var missingUpdate = await ownerClient.PutAsJsonAsync(
+            LabelPath(Guid.NewGuid()),
+            new { name = "missing", color = "missing" });
+        using var invalidUpdate = await ownerClient.PutAsJsonAsync(LabelPath(createdLabel.Id), new { });
+        using var overlongNameUpdate = await ownerClient.PutAsJsonAsync(
+            LabelPath(createdLabel.Id),
+            new { name = new string('n', 101), color = "valid" });
+        using var overlongColorUpdate = await ownerClient.PutAsJsonAsync(
+            LabelPath(createdLabel.Id),
+            new { name = "valid", color = new string('c', 33) });
+        using var anonymousClient = CreateClient();
+        using var anonymousUpdate = await anonymousClient.PutAsJsonAsync(
+            LabelPath(createdLabel.Id),
+            new { name = "anonymous", color = "anonymous" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, memberUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, nonMemberUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missingUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, overlongNameUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, overlongColorUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousUpdate.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var persistedLabel = await context.Labels.SingleAsync(item => item.Id == createdLabel.Id);
+        Assert.Equal(team.Id, persistedLabel.TeamId);
+        Assert.Equal("updated name", persistedLabel.Name);
+        Assert.Equal("updated color", persistedLabel.Color);
+    }
+
     private static string LabelsPath(Guid teamId)
     {
         return $"/api/teams/{teamId}/labels";
+    }
+
+    private static string LabelPath(Guid labelId)
+    {
+        return $"/api/labels/{labelId}";
     }
 
     private HttpClient CreateClient(bool handleCookies = false)

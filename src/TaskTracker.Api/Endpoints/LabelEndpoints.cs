@@ -32,6 +32,17 @@ public static class LabelEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        endpoints.MapPut("/api/labels/{labelId:guid}", UpdateAsync)
+            .RequireAuthorization()
+            .WithName("UpdateLabel")
+            .WithSummary("Update a label.")
+            .WithDescription("Updates a label's name and color. Only a team Owner may make changes.")
+            .Produces<LabelResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 
@@ -60,12 +71,12 @@ public static class LabelEndpoints
             request.Color,
             cancellationToken);
 
-        if (result.Status == TeamAccessStatus.TeamNotFound)
+        if (result.Status == LabelOperationStatus.TeamNotFound)
         {
             return TypedResults.NotFound();
         }
 
-        if (result.Status == TeamAccessStatus.Forbidden)
+        if (result.Status == LabelOperationStatus.Forbidden)
         {
             return TypedResults.Forbid();
         }
@@ -93,12 +104,12 @@ public static class LabelEndpoints
         }
 
         var result = await labelService.GetForTeamAsync(teamId, user.Id, cancellationToken);
-        if (result.Status == TeamAccessStatus.TeamNotFound)
+        if (result.Status == LabelOperationStatus.TeamNotFound)
         {
             return TypedResults.NotFound();
         }
 
-        if (result.Status == TeamAccessStatus.Forbidden)
+        if (result.Status == LabelOperationStatus.Forbidden)
         {
             return TypedResults.Forbid();
         }
@@ -106,5 +117,44 @@ public static class LabelEndpoints
         var labels = result.Value
             ?? throw new InvalidOperationException("Label listing succeeded without a response.");
         return TypedResults.Ok(labels);
+    }
+
+    private static async Task<Results<
+        Ok<LabelResponse>,
+        NotFound,
+        ForbidHttpResult,
+        UnauthorizedHttpResult>> UpdateAsync(
+        Guid labelId,
+        UpdateLabelRequest request,
+        ClaimsPrincipal principal,
+        UserManager<ApplicationUser> userManager,
+        ILabelService labelService,
+        CancellationToken cancellationToken)
+    {
+        var user = await userManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var result = await labelService.UpdateAsync(
+            labelId,
+            user.Id,
+            request.Name,
+            request.Color,
+            cancellationToken);
+        if (result.Status is LabelOperationStatus.LabelNotFound or LabelOperationStatus.TeamNotFound)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (result.Status == LabelOperationStatus.Forbidden)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var label = result.Value
+            ?? throw new InvalidOperationException("Label update succeeded without a label response.");
+        return TypedResults.Ok(label);
     }
 }
