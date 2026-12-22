@@ -774,6 +774,63 @@ button:disabled {
   margin-bottom: 18px;
 }
 
+.team-labels-section {
+  max-width: 900px;
+  margin: 42px 0;
+}
+
+.team-labels-section .section-heading {
+  margin-bottom: 18px;
+}
+
+.team-label-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 11px;
+}
+
+.team-label-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+}
+
+.label-chip {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: #39465a;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.label-color-swatch {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 1px solid rgb(38 49 70 / 16%);
+  border-radius: 4px;
+  background: #d8dce5;
+}
+
+.label-form-panel {
+  max-width: 580px;
+  margin-bottom: 20px;
+  padding: 22px;
+  border: 1px solid #e2e4f4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgb(34 42 66 / 3%);
+}
+
 .add-member-panel {
   margin: 0 0 22px;
   padding: 22px;
@@ -1140,6 +1197,66 @@ button:disabled {
   margin-top: 18px;
 }
 
+.task-labels-section {
+  margin-top: 30px;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+
+.task-labels-section .section-heading {
+  margin-bottom: 15px;
+}
+
+.task-labels-section .section-heading h2 {
+  margin: 0 0 4px;
+  color: #263146;
+  font-family: Manrope, 'Segoe UI', sans-serif;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+}
+
+.task-label-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-label-item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: #fff;
+}
+
+.task-label-item .button {
+  min-height: 30px;
+  padding: 0 9px;
+}
+
+.task-labels-empty {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.assign-label-form {
+  display: flex;
+  max-width: 580px;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.assign-label-form .field {
+  flex: 1;
+}
+
 .comments-section {
   margin-top: 30px;
   padding: 22px;
@@ -1455,7 +1572,8 @@ button:disabled {
   .create-project-panel,
   .edit-project-panel,
   .task-create-panel,
-  .edit-task-panel {
+  .edit-task-panel,
+  .label-form-panel {
     padding: 18px;
   }
 
@@ -1469,6 +1587,15 @@ button:disabled {
 
   .comments-section {
     padding: 17px;
+  }
+
+  .assign-label-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .assign-label-form .button {
+    width: 100%;
   }
 
   .comment-form__actions {

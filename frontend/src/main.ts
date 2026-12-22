@@ -3,6 +3,7 @@ import {
   api,
   ApiError,
   type CommentResponse,
+  type LabelResponse,
   type ProjectResponse,
   type TaskRequest,
   type TaskResponse,
@@ -701,6 +702,49 @@ function renderTeamDetails(teamId: string, version: number): void {
           </div>
           <div id="project-grid" class="team-grid project-grid" hidden></div>
         </section>
+        <section id="team-labels-section" class="team-labels-section" hidden aria-labelledby="team-labels-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="team-labels-title">Labels</h2>
+              <p>Labels available across this team’s tasks.</p>
+            </div>
+            <button class="button button--primary" id="toggle-label-form" type="button" hidden aria-expanded="false">
+              <span aria-hidden="true">＋</span> New label
+            </button>
+          </div>
+          <div id="label-form-error" hidden></div>
+          <section class="label-form-panel" id="label-form-panel" hidden aria-labelledby="label-form-title">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Owner controls</span>
+                <h2 id="label-form-title">Create a label</h2>
+              </div>
+              <button class="icon-button" id="close-label-form" type="button" aria-label="Close label form">×</button>
+            </div>
+            <form id="label-form" class="team-form">
+              <label class="field">
+                <span>Name</span>
+                <input name="name" type="text" maxlength="100" required />
+              </label>
+              <label class="field">
+                <span>Color</span>
+                <input name="color" type="text" maxlength="32" placeholder="For example, #8b5cf6" required />
+              </label>
+              <div class="form-actions">
+                <button class="button button--quiet" id="cancel-label-form" type="button">Cancel</button>
+                <button class="button button--primary" id="label-form-submit" type="submit">Create label</button>
+              </div>
+            </form>
+          </section>
+          <div id="team-labels-error" hidden></div>
+          <button class="button button--quiet button--small" id="retry-team-labels" type="button" hidden>
+            Retry loading labels
+          </button>
+          <div id="team-labels-state" class="team-state" role="status" aria-live="polite">
+            <span class="loading-dot"></span> Loading labels…
+          </div>
+          <div id="team-label-list" class="team-label-list" hidden></div>
+        </section>
         <section id="team-members-section" class="team-members-section" hidden aria-labelledby="members-title">
           <div class="section-heading">
             <div>
@@ -833,6 +877,145 @@ function renderTeamDetails(teamId: string, version: number): void {
       })
   })
 
+  let teamLabels: LabelResponse[] = []
+  let teamLabelsLoaded = false
+  let currentTeamRole: TeamMemberResponse['role'] | null = null
+  let editingLabelId: string | null = null
+  let labelFormSubmitting = false
+  const teamLabelList = app.querySelector<HTMLElement>('#team-label-list')
+  const teamLabelsState = app.querySelector<HTMLElement>('#team-labels-state')
+  const teamLabelsError = app.querySelector<HTMLElement>('#team-labels-error')
+  const retryTeamLabelsButton = app.querySelector<HTMLButtonElement>('#retry-team-labels')
+  const labelFormPanel = app.querySelector<HTMLElement>('#label-form-panel')
+  const labelForm = app.querySelector<HTMLFormElement>('#label-form')
+  const labelFormError = app.querySelector<HTMLElement>('#label-form-error')
+  const labelFormToggle = app.querySelector<HTMLButtonElement>('#toggle-label-form')
+  const labelFormTitle = app.querySelector<HTMLElement>('#label-form-title')
+  const labelFormSubmit = app.querySelector<HTMLButtonElement>('#label-form-submit')
+
+  const setLabelFormVisible = (visible: boolean): void => {
+    if (!labelFormPanel || !labelFormToggle) return
+    labelFormPanel.hidden = !visible
+    labelFormToggle.setAttribute('aria-expanded', String(visible))
+    if (visible) labelFormPanel.querySelector<HTMLInputElement>('input[name="name"]')?.focus()
+    if (!visible) {
+      editingLabelId = null
+      labelForm?.reset()
+      if (labelFormError) clearError(labelFormError)
+    }
+  }
+
+  const openLabelForm = (label: LabelResponse | null): void => {
+    if (currentTeamRole !== 'Owner' || !labelForm || !labelFormTitle || !labelFormSubmit) return
+    editingLabelId = label?.id ?? null
+    labelForm.reset()
+    const nameInput = labelForm.querySelector<HTMLInputElement>('input[name="name"]')
+    const colorInput = labelForm.querySelector<HTMLInputElement>('input[name="color"]')
+    if (nameInput) nameInput.value = label?.name ?? ''
+    if (colorInput) colorInput.value = label?.color ?? ''
+    labelFormTitle.textContent = label ? 'Edit label' : 'Create a label'
+    labelFormSubmit.textContent = label ? 'Save changes' : 'Create label'
+    if (labelFormError) clearError(labelFormError)
+    setLabelFormVisible(true)
+  }
+
+  labelFormToggle?.addEventListener('click', () => {
+    if (labelFormPanel?.hidden) openLabelForm(null)
+    else setLabelFormVisible(false)
+  })
+  app.querySelector<HTMLButtonElement>('#close-label-form')?.addEventListener('click', () => {
+    setLabelFormVisible(false)
+  })
+  app.querySelector<HTMLButtonElement>('#cancel-label-form')?.addEventListener('click', () => {
+    setLabelFormVisible(false)
+  })
+  retryTeamLabelsButton?.addEventListener('click', () => {
+    void loadTeamLabels(teamId, version)
+  })
+  teamLabelList?.addEventListener('click', (event) => {
+    if (currentTeamRole !== 'Owner' || !(event.target instanceof Element)) return
+    const button = event.target.closest<HTMLButtonElement>('[data-edit-label-id]')
+    const labelId = button?.dataset.editLabelId
+    const label = teamLabels.find((item) => item.id.toLowerCase() === labelId?.toLowerCase())
+    if (label) openLabelForm(label)
+  })
+
+  labelForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (labelFormSubmitting || !labelForm.reportValidity() || !labelFormError) return
+    clearError(labelFormError)
+    const values = new FormData(labelForm)
+    const name = String(values.get('name') ?? '').trim()
+    const color = String(values.get('color') ?? '').trim()
+    if (!name || !color) {
+      showError(labelFormError, new Error('Label name and color are required.'))
+      return
+    }
+    if (name.length > 100 || color.length > 32) {
+      showError(labelFormError, new Error('Label name or color exceeds the allowed length.'))
+      return
+    }
+
+    const submitButton = labelForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+    labelFormSubmitting = true
+    if (submitButton) submitButton.disabled = true
+    const request = editingLabelId
+      ? api.updateLabel(editingLabelId, name, color)
+      : api.createLabel(teamId, name, color)
+    void request
+      .then(async () => {
+        if (version !== renderVersion) return
+        setLabelFormVisible(false)
+        await loadTeamLabels(teamId, version)
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && labelFormError.isConnected) showError(labelFormError, error)
+      })
+      .finally(() => {
+        labelFormSubmitting = false
+        if (submitButton?.isConnected) submitButton.disabled = false
+      })
+  })
+
+  function renderTeamLabelList(): void {
+    if (!teamLabelList || !teamLabelsState) return
+    if (teamLabels.length === 0) {
+      teamLabelList.replaceChildren()
+      teamLabelList.hidden = true
+      teamLabelsState.innerHTML = '<div class="empty-state"><h3>No labels yet.</h3><p>Labels help organize tasks across this team.</p></div>'
+      teamLabelsState.hidden = false
+      return
+    }
+
+    teamLabelsState.hidden = true
+    teamLabelList.innerHTML = renderTeamLabelCards(teamLabels, currentTeamRole === 'Owner')
+    teamLabelList.hidden = false
+    applyLabelSwatches(teamLabelList)
+  }
+
+  async function loadTeamLabels(teamId: string, version: number): Promise<void> {
+    if (!teamLabelList || !teamLabelsState || !teamLabelsError || !retryTeamLabelsButton) return
+    teamLabelsState.hidden = false
+    teamLabelsState.innerHTML = '<span class="loading-dot"></span> Loading labels…'
+    teamLabelList.hidden = true
+    clearError(teamLabelsError)
+    retryTeamLabelsButton.hidden = true
+    try {
+      const response = await api.getTeamLabels(teamId)
+      if (version !== renderVersion || !teamLabelsState.isConnected) return
+      teamLabels = response.labels
+      teamLabelsLoaded = true
+      renderTeamLabelList()
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      teamLabelsState.hidden = true
+      showError(teamLabelsError, error)
+      retryTeamLabelsButton.hidden = false
+    }
+  }
+
   const membersList = app.querySelector<HTMLElement>('#team-members-list')
   membersList?.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return
@@ -893,16 +1076,19 @@ function renderTeamDetails(teamId: string, version: number): void {
       const details = app.querySelector<HTMLElement>('#team-details-content')
       const projectsSection = app.querySelector<HTMLElement>('#team-projects-section')
       const membersSection = app.querySelector<HTMLElement>('#team-members-section')
-      if (!name || !description || !details || !projectsSection || !membersSection) return
+      const labelsSection = app.querySelector<HTMLElement>('#team-labels-section')
+      if (!name || !description || !details || !projectsSection || !membersSection || !labelsSection) return
 
       name.textContent = team.name
       description.textContent = team.description || 'No description provided.'
       details.hidden = false
       detailsState.hidden = true
       projectsSection.hidden = false
+      labelsSection.hidden = false
       membersSection.hidden = false
       displayedMembers = memberResponse.members
       updateTeamMembers(displayedMembers)
+      void loadTeamLabels(teamId, version)
     } catch (error) {
       if (version !== renderVersion) return
       if (redirectForExpiredSession(error)) return
@@ -925,16 +1111,22 @@ function renderTeamDetails(teamId: string, version: number): void {
     const addMemberPanel = app.querySelector<HTMLElement>('#add-member-panel')
     const createProjectButton = app.querySelector<HTMLButtonElement>('#toggle-project-form')
     const createProjectPanel = app.querySelector<HTMLElement>('#create-project-panel')
-    if (!role || !list || !count || !addMemberPanel || !createProjectButton || !createProjectPanel) return
+    const labelToggle = app.querySelector<HTMLButtonElement>('#toggle-label-form')
+    const labelPanel = app.querySelector<HTMLElement>('#label-form-panel')
+    if (!role || !list || !count || !addMemberPanel || !createProjectButton || !createProjectPanel || !labelToggle || !labelPanel) return
 
+    currentTeamRole = member.role
     role.innerHTML = `<span class="role-badge role-badge--${member.role === 'Owner' ? 'owner' : 'member'}">${escapeHtml(member.role)}</span>`
     count.textContent = `${members.length} ${members.length === 1 ? 'person' : 'people'} in this team`
     addMemberPanel.hidden = member.role !== 'Owner'
     createProjectButton.hidden = member.role !== 'Owner'
+    labelToggle.hidden = member.role !== 'Owner'
     if (member.role !== 'Owner') createProjectPanel.hidden = true
+    if (member.role !== 'Owner') setLabelFormVisible(false)
     list.innerHTML = renderMemberList(members, member.role === 'Owner')
     const membersError = app.querySelector<HTMLElement>('#members-error')
     if (membersError) clearError(membersError)
+    if (teamLabelsLoaded) renderTeamLabelList()
   }
 }
 
@@ -1037,6 +1229,69 @@ function renderCommentList(
       </li>
     `
   }).join('')
+}
+
+function labelColorSwatch(color: string): string {
+  return `<span class="label-color-swatch" data-label-color="${escapeHtml(color)}" aria-hidden="true"></span>`
+}
+
+function applyLabelSwatches(container: ParentNode): void {
+  container.querySelectorAll<HTMLElement>('[data-label-color]').forEach((swatch) => {
+    swatch.style.backgroundColor = swatch.dataset.labelColor ?? ''
+  })
+}
+
+function renderTeamLabelCards(labels: LabelResponse[], canEdit: boolean): string {
+  return labels.map((label) => `
+    <article class="team-label-card">
+      <span class="label-chip">
+        ${labelColorSwatch(label.color)}
+        <span>${escapeHtml(label.name)}</span>
+      </span>
+      ${canEdit
+        ? `<button class="button button--quiet button--small" type="button" data-edit-label-id="${escapeHtml(label.id)}">Edit</button>`
+        : ''}
+    </article>
+  `).join('')
+}
+
+function renderTaskLabelCards(labels: LabelResponse[]): string {
+  if (labels.length === 0) {
+    return '<li class="task-labels-empty">No labels assigned to this task.</li>'
+  }
+
+  return labels.map((label) => `
+    <li class="task-label-item">
+      <span class="label-chip">
+        ${labelColorSwatch(label.color)}
+        <span>${escapeHtml(label.name)}</span>
+      </span>
+      <button
+        class="button button--quiet button--small"
+        type="button"
+        data-remove-task-label="${escapeHtml(label.id)}"
+        aria-label="Remove ${escapeHtml(label.name)} label from task"
+      >Remove</button>
+    </li>
+  `).join('')
+}
+
+function renderAssignableLabelOptions(
+  teamLabels: LabelResponse[],
+  taskLabels: LabelResponse[],
+): string {
+  const assignedIds = new Set(taskLabels.map((label) => label.id.toLowerCase()))
+  const availableLabels = teamLabels.filter((label) => !assignedIds.has(label.id.toLowerCase()))
+  if (availableLabels.length === 0) {
+    return '<option value="" selected disabled>No labels available</option>'
+  }
+
+  return [
+    '<option value="" selected disabled>Choose a label</option>',
+    ...availableLabels.map((label) =>
+      `<option value="${escapeHtml(label.id)}">${escapeHtml(label.name)}</option>`,
+    ),
+  ].join('')
 }
 
 function renderProjectDetails(teamId: string, projectId: string, version: number): void {
@@ -1496,6 +1751,32 @@ function renderTaskDetails(teamId: string, projectId: string, taskId: string, ve
               </div>
             </form>
           </section>
+          <section class="task-labels-section" aria-labelledby="task-labels-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="task-labels-title">Labels</h2>
+                <p>Labels assigned to this task.</p>
+              </div>
+            </div>
+            <div id="task-label-feedback" hidden></div>
+            <div id="task-labels-error" hidden></div>
+            <button class="button button--quiet button--small" id="retry-task-labels" type="button" hidden>
+              Retry loading labels
+            </button>
+            <div id="task-labels-state" class="team-state" role="status" aria-live="polite">
+              <span class="loading-dot"></span> Loading labels…
+            </div>
+            <div id="task-labels-content" hidden>
+              <ul id="task-label-list" class="task-label-list" aria-label="Assigned task labels"></ul>
+              <form id="assign-task-label-form" class="assign-label-form">
+                <label class="field">
+                  <span>Assign a team label</span>
+                  <select name="labelId" required></select>
+                </label>
+                <button class="button button--primary" id="assign-task-label-button" type="submit">Assign label</button>
+              </form>
+            </div>
+          </section>
           <section class="comments-section" aria-labelledby="comments-title">
             <div class="section-heading comments-section__heading">
               <div>
@@ -1567,7 +1848,131 @@ function renderTaskDetails(teamId: string, projectId: string, taskId: string, ve
   const commentsState = app.querySelector<HTMLElement>('#comments-state')
   const commentsError = app.querySelector<HTMLElement>('#comments-error')
   const retryCommentsButton = app.querySelector<HTMLButtonElement>('#retry-comments')
+  const taskLabelContent = app.querySelector<HTMLElement>('#task-labels-content')
+  const taskLabelList = app.querySelector<HTMLUListElement>('#task-label-list')
+  const taskLabelsState = app.querySelector<HTMLElement>('#task-labels-state')
+  const taskLabelsError = app.querySelector<HTMLElement>('#task-labels-error')
+  const taskLabelFeedback = app.querySelector<HTMLElement>('#task-label-feedback')
+  const taskLabelForm = app.querySelector<HTMLFormElement>('#assign-task-label-form')
+  const retryTaskLabelsButton = app.querySelector<HTMLButtonElement>('#retry-task-labels')
+  let teamLabels: LabelResponse[] = []
+  let assignedTaskLabels: LabelResponse[] = []
+  let taskLabelMutationPending = false
   let commentSubmitting = false
+
+  const updateTaskLabelControls = (): void => {
+    const select = taskLabelForm?.querySelector<HTMLSelectElement>('select[name="labelId"]')
+    const submitButton = app.querySelector<HTMLButtonElement>('#assign-task-label-button')
+    const hasAvailableLabels = teamLabels.some((label) =>
+      !assignedTaskLabels.some((assigned) => assigned.id.toLowerCase() === label.id.toLowerCase()),
+    )
+    if (select) select.disabled = taskLabelMutationPending || !hasAvailableLabels
+    if (submitButton) submitButton.disabled = taskLabelMutationPending || !hasAvailableLabels
+    taskLabelList?.querySelectorAll<HTMLButtonElement>('[data-remove-task-label]').forEach((button) => {
+      button.disabled = taskLabelMutationPending
+    })
+  }
+
+  const renderAssignedTaskLabels = (): void => {
+    if (!taskLabelList || !taskLabelContent || !taskLabelsState) return
+    taskLabelList.innerHTML = renderTaskLabelCards(assignedTaskLabels)
+    applyLabelSwatches(taskLabelList)
+    const select = taskLabelForm?.querySelector<HTMLSelectElement>('select[name="labelId"]')
+    if (select) select.innerHTML = renderAssignableLabelOptions(teamLabels, assignedTaskLabels)
+    taskLabelContent.hidden = false
+    taskLabelsState.hidden = true
+    updateTaskLabelControls()
+  }
+
+  async function loadTaskLabels(): Promise<void> {
+    if (!taskLabelContent || !taskLabelList || !taskLabelsState || !taskLabelsError || !retryTaskLabelsButton) return
+    taskLabelsState.hidden = false
+    taskLabelsState.innerHTML = '<span class="loading-dot"></span> Loading labels…'
+    taskLabelContent.hidden = true
+    clearError(taskLabelsError)
+    retryTaskLabelsButton.hidden = true
+    try {
+      const [assignedResponse, teamResponse] = await Promise.all([
+        api.getTaskLabels(taskId),
+        api.getTeamLabels(teamId),
+      ])
+      if (version !== renderVersion || !taskLabelsState.isConnected) return
+      assignedTaskLabels = assignedResponse.labels
+      teamLabels = teamResponse.labels
+      renderAssignedTaskLabels()
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      taskLabelsState.hidden = true
+      showError(taskLabelsError, error)
+      retryTaskLabelsButton.hidden = false
+    }
+  }
+
+  retryTaskLabelsButton?.addEventListener('click', () => {
+    void loadTaskLabels()
+  })
+
+  taskLabelForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (taskLabelMutationPending || !taskLabelForm.reportValidity() || !taskLabelFeedback) return
+    clearError(taskLabelFeedback)
+    const labelId = String(new FormData(taskLabelForm).get('labelId') ?? '')
+    if (!teamLabels.some((label) => label.id.toLowerCase() === labelId.toLowerCase())) {
+      showError(taskLabelFeedback, new Error('Choose a label from this team.'))
+      return
+    }
+
+    taskLabelMutationPending = true
+    taskLabelForm.setAttribute('aria-busy', 'true')
+    updateTaskLabelControls()
+    void api.assignTaskLabel(taskId, labelId)
+      .then(async () => {
+        if (version !== renderVersion) return
+        taskLabelForm.reset()
+        await loadTaskLabels()
+      })
+      .catch(async (error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version !== renderVersion || !taskLabelFeedback.isConnected) return
+        if (error instanceof ApiError && error.status === 409) {
+          showError(taskLabelFeedback, new Error('This label is already assigned to the task. The assigned labels were refreshed.'))
+          await loadTaskLabels()
+          return
+        }
+        showError(taskLabelFeedback, error)
+      })
+      .finally(() => {
+        taskLabelMutationPending = false
+        if (taskLabelForm.isConnected) taskLabelForm.removeAttribute('aria-busy')
+        updateTaskLabelControls()
+      })
+  })
+
+  taskLabelList?.addEventListener('click', (event) => {
+    if (taskLabelMutationPending || !(event.target instanceof Element) || !taskLabelFeedback) return
+    const button = event.target.closest<HTMLButtonElement>('[data-remove-task-label]')
+    const labelId = button?.dataset.removeTaskLabel
+    const label = assignedTaskLabels.find((item) => item.id.toLowerCase() === labelId?.toLowerCase())
+    if (!button || !label) return
+    if (!window.confirm(`Remove "${label.name}" from this task?`)) return
+
+    clearError(taskLabelFeedback)
+    taskLabelMutationPending = true
+    updateTaskLabelControls()
+    void api.removeTaskLabel(taskId, label.id)
+      .then(async () => {
+        if (version === renderVersion) await loadTaskLabels()
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && taskLabelFeedback.isConnected) showError(taskLabelFeedback, error)
+      })
+      .finally(() => {
+        taskLabelMutationPending = false
+        updateTaskLabelControls()
+      })
+  })
 
   commentForm?.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -1809,6 +2214,7 @@ function renderTaskDetails(teamId: string, projectId: string, taskId: string, ve
       updateTaskView(task)
       content.hidden = false
       loading.hidden = true
+      void loadTaskLabels()
       void loadComments()
     } catch (error) {
       if (version !== renderVersion) return

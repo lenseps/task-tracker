@@ -84,6 +84,17 @@ export interface CommentListResponse {
   comments: CommentResponse[]
 }
 
+export interface LabelResponse {
+  id: string
+  teamId: string
+  name: string
+  color: string
+}
+
+export interface LabelListResponse {
+  labels: LabelResponse[]
+}
+
 export interface ValidationErrors {
   [field: string]: string[]
 }
@@ -334,5 +345,41 @@ export const api = {
     return request<void>(`/api/comments/${encodeURIComponent(commentId)}`, {
       method: 'DELETE',
     })
+  },
+
+  getTeamLabels(teamId: string): Promise<LabelListResponse> {
+    return request<LabelListResponse>(`/api/teams/${encodeURIComponent(teamId)}/labels`)
+  },
+
+  createLabel(teamId: string, name: string, color: string): Promise<LabelResponse> {
+    return postJson<LabelResponse>(
+      `/api/teams/${encodeURIComponent(teamId)}/labels`,
+      { name, color },
+    )
+  },
+
+  updateLabel(labelId: string, name: string, color: string): Promise<LabelResponse> {
+    return request<LabelResponse>(`/api/labels/${encodeURIComponent(labelId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ name, color }),
+    })
+  },
+
+  getTaskLabels(taskId: string): Promise<LabelListResponse> {
+    return request<LabelListResponse>(`/api/tasks/${encodeURIComponent(taskId)}/labels`)
+  },
+
+  assignTaskLabel(taskId: string, labelId: string): Promise<LabelResponse> {
+    return request<LabelResponse>(
+      `/api/tasks/${encodeURIComponent(taskId)}/labels/${encodeURIComponent(labelId)}`,
+      { method: 'POST' },
+    )
+  },
+
+  removeTaskLabel(taskId: string, labelId: string): Promise<void> {
+    return request<void>(
+      `/api/tasks/${encodeURIComponent(taskId)}/labels/${encodeURIComponent(labelId)}`,
+      { method: 'DELETE' },
+    )
   },
 }
