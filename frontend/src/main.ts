@@ -5,6 +5,7 @@ import {
   type CommentResponse,
   type LabelResponse,
   type ProjectResponse,
+  type TaskSearchFilters,
   type TaskRequest,
   type TaskResponse,
   type TeamListItemResponse,
@@ -302,6 +303,20 @@ function parseDueDate(value: string): string | null {
 
 function isTaskStatus(value: string): value is TaskResponse['status'] {
   return value === 'ToDo' || value === 'InProgress' || value === 'InReview' || value === 'Done'
+}
+
+function toDateFilterBoundary(value: string, endOfDay: boolean): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const time = endOfDay ? 'T23:59:59.999' : 'T00:00:00'
+  const date = new Date(`${value}${time}`)
+  if (Number.isNaN(date.getTime())) return null
+  const localDate = [
+    String(date.getFullYear()).padStart(4, '0'),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+  if (localDate !== value) return null
+  return date.toISOString()
 }
 
 function readTaskRequest(values: FormData, errorElement: HTMLElement): TaskRequest | null {
@@ -1295,6 +1310,15 @@ function renderAssignableLabelOptions(
 }
 
 function renderProjectDetails(teamId: string, projectId: string, version: number): void {
+  type TaskFilterValues = {
+    search: string
+    status: string
+    assigneeId: string
+    labelId: string
+    dueDateFrom: string
+    dueDateTo: string
+  }
+
   const userName = currentUser?.userName ?? ''
   const email = currentUser?.email ?? ''
   app.innerHTML = `
@@ -1412,7 +1436,61 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
                 </div>
               </form>
             </section>
+            <section class="task-search-panel" aria-labelledby="task-search-title">
+              <div class="task-search-panel__heading">
+                <div>
+                  <h3 id="task-search-title">Find tasks</h3>
+                  <p>Search titles or narrow this project’s task list.</p>
+                </div>
+              </div>
+              <div id="task-filter-error" hidden></div>
+              <div id="task-filter-options-error" hidden></div>
+              <form id="task-filter-form" class="task-filter-form">
+                <label class="field task-filter-form__search">
+                  <span>Title search</span>
+                  <input name="search" type="search" placeholder="Search task titles" />
+                </label>
+                <label class="field">
+                  <span>Status</span>
+                  <select name="status">
+                    <option value="">Any status</option>
+                    <option value="ToDo">To do</option>
+                    <option value="InProgress">In progress</option>
+                    <option value="InReview">In review</option>
+                    <option value="Done">Done</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Assignee</span>
+                  <select name="assigneeId">
+                    <option value="">Any assignee</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Label</span>
+                  <select name="labelId" disabled>
+                    <option value="">Loading labels…</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Due on or after</span>
+                  <input name="dueDateFrom" type="date" />
+                </label>
+                <label class="field">
+                  <span>Due on or before</span>
+                  <input name="dueDateTo" type="date" />
+                </label>
+                <div class="task-filter-form__actions">
+                  <button class="button button--primary" type="submit">Apply filters</button>
+                  <button class="button button--quiet" id="reset-task-filters" type="button">Reset all</button>
+                </div>
+              </form>
+              <div id="active-task-filters" class="active-task-filters" aria-live="polite" hidden></div>
+            </section>
             <div id="project-tasks-error" hidden></div>
+            <button class="button button--quiet button--small" id="retry-project-tasks" type="button" hidden>
+              Retry loading tasks
+            </button>
             <div id="project-tasks-state" class="team-state" role="status" aria-live="polite">
               <span class="loading-dot"></span> Loading tasks…
             </div>
@@ -1445,6 +1523,17 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
 
   let project: ProjectResponse | null = null
   let teamMembers: TeamMemberResponse[] = []
+  let teamLabels: LabelResponse[] = []
+  let activeTaskFilters: TaskFilterValues = {
+    search: '',
+    status: '',
+    assigneeId: '',
+    labelId: '',
+    dueDateFrom: '',
+    dueDateTo: '',
+  }
+  let activeTaskQuery: TaskSearchFilters = { projectId }
+  let taskSearchVersion = 0
   const editPanel = app.querySelector<HTMLElement>('#edit-project-panel')
   const editToggle = app.querySelector<HTMLButtonElement>('#edit-project-toggle')
   const editForm = app.querySelector<HTMLFormElement>('#edit-project-form')
@@ -1453,6 +1542,143 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
   const taskCreateToggle = app.querySelector<HTMLButtonElement>('#toggle-create-task')
   const taskCreateForm = app.querySelector<HTMLFormElement>('#create-task-form')
   const taskCreateError = app.querySelector<HTMLElement>('#create-task-error')
+  const taskFilterForm = app.querySelector<HTMLFormElement>('#task-filter-form')
+  const taskFilterError = app.querySelector<HTMLElement>('#task-filter-error')
+  const taskFilterOptionsError = app.querySelector<HTMLElement>('#task-filter-options-error')
+  const activeTaskFilterList = app.querySelector<HTMLElement>('#active-task-filters')
+  const retryProjectTasksButton = app.querySelector<HTMLButtonElement>('#retry-project-tasks')
+
+  const readTaskFilterValues = (): TaskFilterValues => {
+    const values = new FormData(taskFilterForm ?? undefined)
+    return {
+      search: String(values.get('search') ?? '').trim(),
+      status: String(values.get('status') ?? ''),
+      assigneeId: String(values.get('assigneeId') ?? ''),
+      labelId: String(values.get('labelId') ?? ''),
+      dueDateFrom: String(values.get('dueDateFrom') ?? ''),
+      dueDateTo: String(values.get('dueDateTo') ?? ''),
+    }
+  }
+
+  const populateTaskFilterForm = (filters: TaskFilterValues): void => {
+    if (!taskFilterForm) return
+    const search = taskFilterForm.querySelector<HTMLInputElement>('input[name="search"]')
+    const status = taskFilterForm.querySelector<HTMLSelectElement>('select[name="status"]')
+    const assignee = taskFilterForm.querySelector<HTMLSelectElement>('select[name="assigneeId"]')
+    const label = taskFilterForm.querySelector<HTMLSelectElement>('select[name="labelId"]')
+    const dueDateFrom = taskFilterForm.querySelector<HTMLInputElement>('input[name="dueDateFrom"]')
+    const dueDateTo = taskFilterForm.querySelector<HTMLInputElement>('input[name="dueDateTo"]')
+    if (search) search.value = filters.search
+    if (status) status.value = filters.status
+    if (assignee) assignee.value = filters.assigneeId
+    if (label) label.value = filters.labelId
+    if (dueDateFrom) dueDateFrom.value = filters.dueDateFrom
+    if (dueDateTo) dueDateTo.value = filters.dueDateTo
+  }
+
+  const renderActiveTaskFilters = (): void => {
+    if (!activeTaskFilterList) return
+    const entries: Array<{ field: keyof TaskFilterValues; label: string; value: string }> = []
+    if (activeTaskFilters.search) {
+      entries.push({ field: 'search', label: 'Title', value: activeTaskFilters.search })
+    }
+    if (activeTaskFilters.status) {
+      entries.push({
+        field: 'status',
+        label: 'Status',
+        value: isTaskStatus(activeTaskFilters.status)
+          ? formatTaskStatus(activeTaskFilters.status)
+          : activeTaskFilters.status,
+      })
+    }
+    if (activeTaskFilters.assigneeId) {
+      const member = teamMembers.find((item) => item.userId === activeTaskFilters.assigneeId)
+      entries.push({
+        field: 'assigneeId',
+        label: 'Assignee',
+        value: member?.userName || member?.email || 'Team member',
+      })
+    }
+    if (activeTaskFilters.labelId) {
+      const label = teamLabels.find((item) => item.id === activeTaskFilters.labelId)
+      entries.push({ field: 'labelId', label: 'Label', value: label?.name ?? 'Team label' })
+    }
+    if (activeTaskFilters.dueDateFrom) {
+      entries.push({
+        field: 'dueDateFrom',
+        label: 'Due from',
+        value: activeTaskFilters.dueDateFrom,
+      })
+    }
+    if (activeTaskFilters.dueDateTo) {
+      entries.push({
+        field: 'dueDateTo',
+        label: 'Due through',
+        value: activeTaskFilters.dueDateTo,
+      })
+    }
+
+    activeTaskFilterList.innerHTML = entries.map((entry) => `
+      <span class="active-task-filter">
+        <span>${escapeHtml(entry.label)}: ${escapeHtml(entry.value)}</span>
+        <button
+          type="button"
+          data-clear-task-filter="${entry.field}"
+          aria-label="Clear ${escapeHtml(entry.label)} filter"
+        >×</button>
+      </span>
+    `).join('')
+    activeTaskFilterList.hidden = entries.length === 0
+  }
+
+  const buildTaskSearchQuery = (filters: TaskFilterValues): TaskSearchFilters | null => {
+    if (taskFilterError) clearError(taskFilterError)
+    let dueDateFrom: string | undefined
+    let dueDateTo: string | undefined
+    if (filters.status && !isTaskStatus(filters.status)) {
+      if (taskFilterError) showError(taskFilterError, new Error('Choose a valid task status.'))
+      return null
+    }
+    if (filters.dueDateFrom) {
+      dueDateFrom = toDateFilterBoundary(filters.dueDateFrom, false) ?? undefined
+      if (!dueDateFrom) {
+        if (taskFilterError) showError(taskFilterError, new Error('Enter a valid start date.'))
+        return null
+      }
+    }
+    if (filters.dueDateTo) {
+      dueDateTo = toDateFilterBoundary(filters.dueDateTo, true) ?? undefined
+      if (!dueDateTo) {
+        if (taskFilterError) showError(taskFilterError, new Error('Enter a valid end date.'))
+        return null
+      }
+    }
+    if (filters.dueDateFrom && filters.dueDateTo && filters.dueDateFrom > filters.dueDateTo) {
+      if (taskFilterError) {
+        showError(taskFilterError, new Error('The start date must be on or before the end date.'))
+      }
+      return null
+    }
+
+    const query: TaskSearchFilters = { projectId }
+    if (filters.status && isTaskStatus(filters.status)) query.status = filters.status
+    if (filters.assigneeId) query.assigneeId = filters.assigneeId
+    if (filters.labelId) query.labelId = filters.labelId
+    if (dueDateFrom) query.dueDateFrom = dueDateFrom
+    if (dueDateTo) query.dueDateTo = dueDateTo
+    if (filters.search) query.search = filters.search
+    return query
+  }
+
+  const applyTaskFilters = (filters: TaskFilterValues): void => {
+    const query = buildTaskSearchQuery(filters)
+    if (!query) return
+    activeTaskFilters = filters
+    activeTaskQuery = query
+    renderActiveTaskFilters()
+    void loadProjectTasks()
+  }
+
   const setTaskCreateFormVisible = (visible: boolean): void => {
     if (!taskCreatePanel || !taskCreateToggle) return
     taskCreatePanel.hidden = !visible
@@ -1494,6 +1720,57 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
       .finally(() => {
         if (submitButton?.isConnected) submitButton.disabled = false
       })
+  })
+
+  taskFilterForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    applyTaskFilters(readTaskFilterValues())
+  })
+  app.querySelector<HTMLButtonElement>('#reset-task-filters')?.addEventListener('click', () => {
+    taskFilterForm?.reset()
+    applyTaskFilters({
+      search: '',
+      status: '',
+      assigneeId: '',
+      labelId: '',
+      dueDateFrom: '',
+      dueDateTo: '',
+    })
+  })
+  activeTaskFilterList?.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return
+    const button = event.target.closest<HTMLButtonElement>('[data-clear-task-filter]')
+    const field = button?.dataset.clearTaskFilter
+    if (!field) return
+
+    const filters = { ...activeTaskFilters }
+    switch (field) {
+      case 'search':
+        filters.search = ''
+        break
+      case 'status':
+        filters.status = ''
+        break
+      case 'assigneeId':
+        filters.assigneeId = ''
+        break
+      case 'labelId':
+        filters.labelId = ''
+        break
+      case 'dueDateFrom':
+        filters.dueDateFrom = ''
+        break
+      case 'dueDateTo':
+        filters.dueDateTo = ''
+        break
+      default:
+        return
+    }
+    populateTaskFilterForm(filters)
+    applyTaskFilters(filters)
+  })
+  retryProjectTasksButton?.addEventListener('click', () => {
+    void loadProjectTasks()
   })
 
   const setEditFormVisible = (visible: boolean): void => {
@@ -1621,8 +1898,18 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
       if (assigneeSelect) assigneeSelect.innerHTML = renderAssigneeOptions(teamMembers, null)
       if (nameInput) nameInput.value = project.name
       if (descriptionInput) descriptionInput.value = project.description
+      const assigneeFilter = taskFilterForm?.querySelector<HTMLSelectElement>('select[name="assigneeId"]')
+      if (assigneeFilter) {
+        assigneeFilter.innerHTML = [
+          '<option value="">Any assignee</option>',
+          ...teamMembers.map((member) =>
+            `<option value="${escapeHtml(member.userId)}">${escapeHtml(memberDisplayName(teamMembers, member.userId))}</option>`,
+          ),
+        ].join('')
+      }
       projectContent.hidden = false
       loading.hidden = true
+      void loadTaskFilterLabels()
       void loadProjectTasks()
     } catch (error) {
       if (version !== renderVersion) return
@@ -1632,32 +1919,62 @@ function renderProjectDetails(teamId: string, projectId: string, version: number
     }
   }
 
+  async function loadTaskFilterLabels(): Promise<void> {
+    const labelFilter = taskFilterForm?.querySelector<HTMLSelectElement>('select[name="labelId"]')
+    if (!labelFilter) return
+    labelFilter.disabled = true
+    labelFilter.innerHTML = '<option value="">Loading labels…</option>'
+    if (taskFilterOptionsError) clearError(taskFilterOptionsError)
+    try {
+      const response = await api.getTeamLabels(teamId)
+      if (version !== renderVersion || !labelFilter.isConnected) return
+      teamLabels = response.labels
+      labelFilter.innerHTML = [
+        '<option value="">Any label</option>',
+        ...teamLabels.map((label) =>
+          `<option value="${escapeHtml(label.id)}">${escapeHtml(label.name)}</option>`,
+        ),
+      ].join('')
+      labelFilter.disabled = false
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      labelFilter.innerHTML = '<option value="">Label filter unavailable</option>'
+      if (taskFilterOptionsError) showError(taskFilterOptionsError, error)
+    }
+  }
+
   async function loadProjectTasks(): Promise<void> {
+    const searchVersion = ++taskSearchVersion
     const state = app.querySelector<HTMLElement>('#project-tasks-state')
     const taskList = app.querySelector<HTMLElement>('#project-task-list')
     const tasksError = app.querySelector<HTMLElement>('#project-tasks-error')
-    if (!state || !taskList || !tasksError) return
+    if (!state || !taskList || !tasksError || !retryProjectTasksButton) return
 
     state.hidden = false
     state.innerHTML = '<span class="loading-dot"></span> Loading tasks…'
     taskList.hidden = true
+    retryProjectTasksButton.hidden = true
     clearError(tasksError)
     try {
-      const response = await api.getProjectTasks(projectId)
-      if (version !== renderVersion || !state.isConnected) return
+      const response = await api.searchTasks(activeTaskQuery)
+      if (version !== renderVersion || searchVersion !== taskSearchVersion || !state.isConnected) return
       state.hidden = true
       if (response.tasks.length === 0) {
-        state.innerHTML = '<div class="empty-state"><h3>This project doesn’t have any tasks yet.</h3></div>'
+        state.innerHTML = Object.values(activeTaskFilters).some(Boolean)
+          ? '<div class="empty-state"><h3>No tasks match these filters.</h3><p>Adjust a filter or reset the search to see more tasks.</p></div>'
+          : '<div class="empty-state"><h3>This project doesn’t have any tasks yet.</h3></div>'
         state.hidden = false
         return
       }
       taskList.innerHTML = renderTaskList(response.tasks, teamId, projectId, teamMembers)
       taskList.hidden = false
     } catch (error) {
-      if (version !== renderVersion) return
+      if (version !== renderVersion || searchVersion !== taskSearchVersion) return
       if (redirectForExpiredSession(error)) return
       state.hidden = true
       showError(tasksError, error)
+      retryProjectTasksButton.hidden = false
     }
   }
 }

@@ -1005,6 +1005,94 @@ button:disabled {
   margin-bottom: 16px;
 }
 
+.task-search-panel {
+  margin: 0 0 20px;
+  padding: 19px;
+  border: 1px solid #e7eaf0;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.task-search-panel__heading {
+  margin-bottom: 15px;
+}
+
+.task-search-panel__heading h3 {
+  margin: 0 0 4px;
+  color: #263146;
+  font-size: 14px;
+}
+
+.task-search-panel__heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.task-filter-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 13px;
+}
+
+.task-filter-form .field {
+  min-width: 0;
+}
+
+.task-filter-form__search {
+  grid-column: span 2;
+}
+
+.task-filter-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.active-task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.active-task-filter {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 9px;
+  border: 1px solid #e5e3fb;
+  border-radius: 18px;
+  background: #f6f5ff;
+  color: #514b8d;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.active-task-filter button {
+  display: grid;
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.active-task-filter button:hover {
+  background: #e8e6ff;
+}
+
 .task-list {
   display: grid;
   gap: 10px;
@@ -1440,6 +1528,14 @@ button:disabled {
     gap: 13px 10px;
   }
 
+  .task-filter-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .task-filter-form__search {
+    grid-column: 1 / -1;
+  }
+
   .task-summary {
     grid-column: 1 / -1;
   }
@@ -1458,6 +1554,26 @@ button:disabled {
 }
 
 @media (max-width: 560px) {
+  .task-search-panel {
+    padding: 15px;
+  }
+
+  .task-filter-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-filter-form__search {
+    grid-column: auto;
+  }
+
+  .task-filter-form__actions {
+    align-items: stretch;
+  }
+
+  .task-filter-form__actions .button {
+    flex: 1 1 130px;
+  }
+
   .auth-aside {
     min-height: 202px;
     padding: 20px 22px;

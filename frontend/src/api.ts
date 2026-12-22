@@ -72,6 +72,16 @@ export interface TaskRequest {
   dueDate: string | null
 }
 
+export interface TaskSearchFilters {
+  projectId: string
+  status?: TaskResponse['status']
+  assigneeId?: string
+  labelId?: string
+  dueDateFrom?: string
+  dueDateTo?: string
+  search?: string
+}
+
 export interface CommentResponse {
   id: string
   taskItemId: string
@@ -306,6 +316,19 @@ export const api = {
     return request<TaskListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/tasks`,
     )
+  },
+
+  searchTasks(filters: TaskSearchFilters): Promise<TaskListResponse> {
+    const query = new URLSearchParams()
+    query.set('projectId', filters.projectId)
+    if (filters.status) query.set('status', filters.status)
+    if (filters.assigneeId) query.set('assigneeId', filters.assigneeId)
+    if (filters.labelId) query.set('labelId', filters.labelId)
+    if (filters.dueDateFrom) query.set('dueDateFrom', filters.dueDateFrom)
+    if (filters.dueDateTo) query.set('dueDateTo', filters.dueDateTo)
+    const search = filters.search?.trim()
+    if (search) query.set('search', search)
+    return request<TaskListResponse>(`/api/tasks?${query.toString()}`)
   },
 
   createTask(projectId: string, task: TaskRequest): Promise<TaskResponse> {
