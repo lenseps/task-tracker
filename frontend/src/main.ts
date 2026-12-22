@@ -2,6 +2,8 @@ import './style.css'
 import {
   api,
   ApiError,
+  type ProjectResponse,
+  type TaskResponse,
   type TeamListItemResponse,
   type TeamMemberResponse,
   type UserResponse,
@@ -294,6 +296,23 @@ function renderTeamCards(teams: TeamListItemResponse[]): string {
   `).join('')
 }
 
+function renderProjectCards(teamId: string, projects: ProjectResponse[]): string {
+  return projects.map((project) => `
+    <a class="team-card project-card" href="/teams/${encodeURIComponent(teamId)}/projects/${encodeURIComponent(project.id)}" data-route>
+      <div class="team-card__top">
+        <span class="team-icon" aria-hidden="true">${escapeHtml(initials(project.name))}</span>
+        <span class="project-card__arrow" aria-hidden="true">↗</span>
+      </div>
+      <h3>${escapeHtml(project.name)}</h3>
+      <p class="team-card__description">${escapeHtml(project.description || 'No description provided.')}</p>
+      <div class="team-card__footer">
+        <span>Open project&nbsp; →</span>
+        <span>${escapeHtml(formatDate(project.createdAt))}</span>
+      </div>
+    </a>
+  `).join('')
+}
+
 function showTeamState(message: string, isError = false): void {
   const state = app.querySelector<HTMLElement>('#team-state')
   const grid = app.querySelector<HTMLElement>('#team-grid')
@@ -488,6 +507,36 @@ async function loadTeams(version: number): Promise<void> {
   }
 }
 
+async function loadTeamProjects(teamId: string, version: number): Promise<void> {
+  const state = app.querySelector<HTMLElement>('#projects-state')
+  const grid = app.querySelector<HTMLElement>('#project-grid')
+  const projectsError = app.querySelector<HTMLElement>('#projects-error')
+  if (!state || !grid || !projectsError) return
+
+  state.hidden = false
+  state.innerHTML = '<span class="loading-dot"></span> Loading projects…'
+  grid.hidden = true
+  clearError(projectsError)
+
+  try {
+    const response = await api.getTeamProjects(teamId)
+    if (version !== renderVersion || !state.isConnected || !grid.isConnected) return
+    if (response.projects.length === 0) {
+      state.innerHTML = '<div class="empty-state"><h3>This team doesn’t have any projects yet.</h3><p>Create a project to get started.</p></div>'
+      return
+    }
+
+    state.hidden = true
+    grid.innerHTML = renderProjectCards(teamId, response.projects)
+    grid.hidden = false
+  } catch (error) {
+    if (version !== renderVersion) return
+    if (redirectForExpiredSession(error)) return
+    state.hidden = true
+    showError(projectsError, error)
+  }
+}
+
 function renderTeamDetails(teamId: string, version: number): void {
   const userName = currentUser?.userName ?? ''
   const email = currentUser?.email ?? ''
@@ -520,6 +569,46 @@ function renderTeamDetails(teamId: string, version: number): void {
             <span class="team-role-card__label">Your role</span>
             <span id="current-team-role"></span>
           </div>
+        </section>
+        <section id="team-projects-section" class="team-projects-section" hidden aria-labelledby="projects-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="projects-title">Projects</h2>
+              <p>Projects in this team workspace.</p>
+            </div>
+            <button class="button button--primary" id="toggle-project-form" type="button" hidden aria-expanded="false">
+              <span aria-hidden="true">＋</span> New project
+            </button>
+          </div>
+          <div id="projects-error" hidden></div>
+          <section class="create-project-panel" id="create-project-panel" hidden aria-labelledby="create-project-title">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Owner controls</span>
+                <h2 id="create-project-title">Create a project</h2>
+              </div>
+              <button class="icon-button" id="close-project-form" type="button" aria-label="Close project form">×</button>
+            </div>
+            <div id="create-project-error" hidden></div>
+            <form id="create-project-form" class="team-form">
+              <label class="field">
+                <span>Project name</span>
+                <input name="name" type="text" maxlength="100" required />
+              </label>
+              <label class="field">
+                <span>Description</span>
+                <textarea name="description" rows="3" maxlength="2000" required></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="button button--quiet" id="cancel-project-form" type="button">Cancel</button>
+                <button class="button button--primary" type="submit">Create project</button>
+              </div>
+            </form>
+          </section>
+          <div id="projects-state" class="team-state" role="status" aria-live="polite">
+            <span class="loading-dot"></span> Loading projects…
+          </div>
+          <div id="project-grid" class="team-grid project-grid" hidden></div>
         </section>
         <section id="team-members-section" class="team-members-section" hidden aria-labelledby="members-title">
           <div class="section-heading">
@@ -598,6 +687,61 @@ function renderTeamDetails(teamId: string, version: number): void {
       })
   })
 
+  const projectPanel = app.querySelector<HTMLElement>('#create-project-panel')
+  const projectToggle = app.querySelector<HTMLButtonElement>('#toggle-project-form')
+  const createProjectForm = app.querySelector<HTMLFormElement>('#create-project-form')
+  const createProjectError = app.querySelector<HTMLElement>('#create-project-error')
+  const projectsError = app.querySelector<HTMLElement>('#projects-error')
+  const setProjectFormVisible = (visible: boolean): void => {
+    if (!projectPanel || !projectToggle) return
+    projectPanel.hidden = !visible
+    projectToggle.setAttribute('aria-expanded', String(visible))
+    if (visible) projectPanel.querySelector<HTMLInputElement>('input[name="name"]')?.focus()
+  }
+
+  projectToggle?.addEventListener('click', () => {
+    setProjectFormVisible(Boolean(projectPanel?.hidden))
+    if (createProjectError) clearError(createProjectError)
+  })
+  app.querySelector<HTMLButtonElement>('#close-project-form')?.addEventListener('click', () => {
+    setProjectFormVisible(false)
+  })
+  app.querySelector<HTMLButtonElement>('#cancel-project-form')?.addEventListener('click', () => {
+    createProjectForm?.reset()
+    if (createProjectError) clearError(createProjectError)
+    setProjectFormVisible(false)
+  })
+  createProjectForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (!createProjectForm.reportValidity() || !createProjectError || !projectsError) return
+    clearError(createProjectError)
+    clearError(projectsError)
+    const values = new FormData(createProjectForm)
+    const name = String(values.get('name') ?? '').trim()
+    const description = String(values.get('description') ?? '').trim()
+    if (!name || !description) {
+      showError(createProjectError, new Error('Project name and description are required.'))
+      return
+    }
+
+    const submitButton = createProjectForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submitButton) submitButton.disabled = true
+    void api.createProject(teamId, name, description)
+      .then(async () => {
+        if (version !== renderVersion) return
+        createProjectForm.reset()
+        setProjectFormVisible(false)
+        await loadTeamProjects(teamId, version)
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && createProjectError.isConnected) showError(createProjectError, error)
+      })
+      .finally(() => {
+        if (submitButton?.isConnected) submitButton.disabled = false
+      })
+  })
+
   const membersList = app.querySelector<HTMLElement>('#team-members-list')
   membersList?.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return
@@ -625,6 +769,7 @@ function renderTeamDetails(teamId: string, version: number): void {
 
   let displayedMembers: TeamMemberResponse[] = []
   void loadTeamDetails(teamId, version)
+  void loadTeamProjects(teamId, version)
 
   async function refreshTeamMembers(teamId: string, version: number): Promise<void> {
     try {
@@ -655,13 +800,15 @@ function renderTeamDetails(teamId: string, version: number): void {
       const name = app.querySelector<HTMLElement>('#team-name')
       const description = app.querySelector<HTMLElement>('#team-description')
       const details = app.querySelector<HTMLElement>('#team-details-content')
+      const projectsSection = app.querySelector<HTMLElement>('#team-projects-section')
       const membersSection = app.querySelector<HTMLElement>('#team-members-section')
-      if (!name || !description || !details || !membersSection) return
+      if (!name || !description || !details || !projectsSection || !membersSection) return
 
       name.textContent = team.name
       description.textContent = team.description || 'No description provided.'
       details.hidden = false
       detailsState.hidden = true
+      projectsSection.hidden = false
       membersSection.hidden = false
       displayedMembers = memberResponse.members
       updateTeamMembers(displayedMembers)
@@ -685,11 +832,15 @@ function renderTeamDetails(teamId: string, version: number): void {
     const list = app.querySelector<HTMLElement>('#team-members-list')
     const count = app.querySelector<HTMLElement>('#member-count')
     const addMemberPanel = app.querySelector<HTMLElement>('#add-member-panel')
-    if (!role || !list || !count || !addMemberPanel) return
+    const createProjectButton = app.querySelector<HTMLButtonElement>('#toggle-project-form')
+    const createProjectPanel = app.querySelector<HTMLElement>('#create-project-panel')
+    if (!role || !list || !count || !addMemberPanel || !createProjectButton || !createProjectPanel) return
 
     role.innerHTML = `<span class="role-badge role-badge--${member.role === 'Owner' ? 'owner' : 'member'}">${escapeHtml(member.role)}</span>`
     count.textContent = `${members.length} ${members.length === 1 ? 'person' : 'people'} in this team`
     addMemberPanel.hidden = member.role !== 'Owner'
+    createProjectButton.hidden = member.role !== 'Owner'
+    if (member.role !== 'Owner') createProjectPanel.hidden = true
     list.innerHTML = renderMemberList(members, member.role === 'Owner')
     const membersError = app.querySelector<HTMLElement>('#members-error')
     if (membersError) clearError(membersError)
@@ -734,6 +885,306 @@ function renderMemberList(members: TeamMemberResponse[], canManage: boolean): st
   }).join('')
 }
 
+function renderTaskList(tasks: TaskResponse[]): string {
+  if (tasks.length === 0) {
+    return '<div class="empty-state"><h3>This project doesn’t have any tasks yet.</h3></div>'
+  }
+
+  return tasks.map((task) => `
+    <article class="task-row">
+      <div class="task-summary">
+        <h3>${escapeHtml(task.title)}</h3>
+        ${task.description ? `<p>${escapeHtml(task.description)}</p>` : ''}
+      </div>
+      <div class="task-status">
+        <span class="task-field-label">Status</span>
+        <span class="task-status-badge task-status-badge--${task.status.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}">
+          ${escapeHtml(task.status.replace(/([a-z])([A-Z])/g, '$1 $2'))}
+        </span>
+      </div>
+      <div class="task-meta">
+        <span class="task-field-label">Assignee</span>
+        <span>${task.assigneeId ? 'Assigned' : 'Unassigned'}</span>
+      </div>
+      <div class="task-meta">
+        <span class="task-field-label">Due date</span>
+        <span>${escapeHtml(task.dueDate ? formatDate(task.dueDate) || 'Date unavailable' : 'No due date')}</span>
+      </div>
+      <button class="button button--quiet button--small" type="button" disabled title="Task details will be available in a later stage.">
+        Open task (coming soon)
+      </button>
+    </article>
+  `).join('')
+}
+
+function renderProjectDetails(teamId: string, projectId: string, version: number): void {
+  const userName = currentUser?.userName ?? ''
+  const email = currentUser?.email ?? ''
+  app.innerHTML = `
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/teams" data-route>
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>TaskTracker</span>
+        </a>
+        <div class="topbar__account">
+          <span class="avatar" aria-hidden="true">${escapeHtml(initials(userName || email))}</span>
+          <span class="account-name">${escapeHtml(userName)}</span>
+          <button class="button button--quiet button--small" id="logout-button" type="button">Sign out</button>
+        </div>
+      </header>
+      <main class="workspace">
+        <a class="back-link" id="project-team-link" href="/teams/${encodeURIComponent(teamId)}" data-route>
+          <span aria-hidden="true">←</span> Back to team
+        </a>
+        <div id="project-page-error" hidden></div>
+        <div id="project-loading" class="team-page-state" role="status" aria-live="polite">
+          <span class="loading-dot"></span> Loading project…
+        </div>
+        <div id="project-content" hidden>
+          <header class="project-details-header">
+            <div>
+              <span class="eyebrow" id="project-team-name"></span>
+              <h1 id="project-name"></h1>
+              <p id="project-description"></p>
+            </div>
+            <div class="project-owner-controls" id="project-owner-controls" hidden>
+              <span class="role-badge role-badge--owner">Owner</span>
+              <button class="button button--quiet" id="edit-project-toggle" type="button" aria-expanded="false">
+                Edit project
+              </button>
+              <button class="button button--danger" id="delete-project-button" type="button">Delete project</button>
+            </div>
+          </header>
+          <div id="project-feedback" hidden></div>
+          <section class="edit-project-panel" id="edit-project-panel" hidden aria-labelledby="edit-project-title">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Owner controls</span>
+                <h2 id="edit-project-title">Edit project</h2>
+              </div>
+              <button class="icon-button" id="close-edit-project" type="button" aria-label="Close project editor">×</button>
+            </div>
+            <form id="edit-project-form" class="team-form">
+              <label class="field">
+                <span>Project name</span>
+                <input name="name" type="text" maxlength="100" required />
+              </label>
+              <label class="field">
+                <span>Description</span>
+                <textarea name="description" rows="3" maxlength="2000" required></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="button button--quiet" id="cancel-edit-project" type="button">Cancel</button>
+                <button class="button button--primary" type="submit">Save changes</button>
+              </div>
+            </form>
+          </section>
+          <section class="project-tasks-section" aria-labelledby="project-tasks-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="project-tasks-title">Tasks</h2>
+                <p>Tasks currently in this project.</p>
+              </div>
+            </div>
+            <div id="project-tasks-error" hidden></div>
+            <div id="project-tasks-state" class="team-state" role="status" aria-live="polite">
+              <span class="loading-dot"></span> Loading tasks…
+            </div>
+            <div id="project-task-list" class="task-list" hidden></div>
+          </section>
+        </div>
+      </main>
+    </div>
+  `
+
+  app.querySelector<HTMLButtonElement>('#logout-button')?.addEventListener('click', (event) => {
+    const button = event.currentTarget
+    const pageError = app.querySelector<HTMLElement>('#project-page-error')
+    if (!(button instanceof HTMLButtonElement) || !pageError) return
+    button.disabled = true
+    clearError(pageError)
+    void api.logout()
+      .then(() => {
+        currentUser = null
+        authNotice = null
+        navigate('/login', true)
+      })
+      .catch((error: unknown) => {
+        if (!redirectForExpiredSession(error)) showError(pageError, error)
+      })
+      .finally(() => {
+        if (button.isConnected) button.disabled = false
+      })
+  })
+
+  let project: ProjectResponse | null = null
+  const editPanel = app.querySelector<HTMLElement>('#edit-project-panel')
+  const editToggle = app.querySelector<HTMLButtonElement>('#edit-project-toggle')
+  const editForm = app.querySelector<HTMLFormElement>('#edit-project-form')
+  const feedback = app.querySelector<HTMLElement>('#project-feedback')
+  const setEditFormVisible = (visible: boolean): void => {
+    if (!editPanel || !editToggle) return
+    editPanel.hidden = !visible
+    editToggle.setAttribute('aria-expanded', String(visible))
+    if (visible) editPanel.querySelector<HTMLInputElement>('input[name="name"]')?.focus()
+    if (!visible && feedback) clearError(feedback)
+  }
+
+  editToggle?.addEventListener('click', () => {
+    if (project && editForm) {
+      editForm.reset()
+      const nameInput = editForm.querySelector<HTMLInputElement>('input[name="name"]')
+      const descriptionInput = editForm.querySelector<HTMLTextAreaElement>('textarea[name="description"]')
+      if (nameInput) nameInput.value = project.name
+      if (descriptionInput) descriptionInput.value = project.description
+    }
+    setEditFormVisible(Boolean(editPanel?.hidden))
+  })
+  app.querySelector<HTMLButtonElement>('#close-edit-project')?.addEventListener('click', () => {
+    setEditFormVisible(false)
+  })
+  app.querySelector<HTMLButtonElement>('#cancel-edit-project')?.addEventListener('click', () => {
+    setEditFormVisible(false)
+  })
+
+  editForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (!project || !editForm.reportValidity() || !feedback) return
+    clearError(feedback)
+    const values = new FormData(editForm)
+    const name = String(values.get('name') ?? '').trim()
+    const description = String(values.get('description') ?? '').trim()
+    if (!name || !description) {
+      showError(feedback, new Error('Project name and description are required.'))
+      return
+    }
+
+    const submitButton = editForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submitButton) submitButton.disabled = true
+    void api.updateProject(projectId, name, description)
+      .then((updatedProject) => {
+        if (version !== renderVersion) return
+        project = updatedProject
+        const projectName = app.querySelector<HTMLElement>('#project-name')
+        const projectDescription = app.querySelector<HTMLElement>('#project-description')
+        if (projectName) projectName.textContent = updatedProject.name
+        if (projectDescription) projectDescription.textContent = updatedProject.description
+        setEditFormVisible(false)
+        if (feedback) {
+          feedback.innerHTML = '<div class="alert alert--notice" role="status">Project updated.</div>'
+          feedback.hidden = false
+        }
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && feedback?.isConnected) showError(feedback, error)
+      })
+      .finally(() => {
+        if (submitButton?.isConnected) submitButton.disabled = false
+      })
+  })
+
+  app.querySelector<HTMLButtonElement>('#delete-project-button')?.addEventListener('click', (event) => {
+    const button = event.currentTarget
+    if (!(button instanceof HTMLButtonElement) || !project || !feedback) return
+    if (!window.confirm(`Delete "${project.name}" and its tasks, comments, and label assignments? This cannot be undone.`)) {
+      return
+    }
+
+    button.disabled = true
+    clearError(feedback)
+    void api.deleteProject(projectId)
+      .then(() => {
+        if (version === renderVersion) navigate(`/teams/${encodeURIComponent(teamId)}`)
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && feedback.isConnected) showError(feedback, error)
+      })
+      .finally(() => {
+        if (button.isConnected) button.disabled = false
+      })
+  })
+
+  void loadProject()
+
+  async function loadProject(): Promise<void> {
+    const loading = app.querySelector<HTMLElement>('#project-loading')
+    const pageError = app.querySelector<HTMLElement>('#project-page-error')
+    if (!loading || !pageError) return
+
+    try {
+      const [teamsResponse, projectsResponse] = await Promise.all([
+        api.getTeams(),
+        api.getTeamProjects(teamId),
+      ])
+      if (version !== renderVersion || !loading.isConnected) return
+
+      const team = teamsResponse.teams.find((item) => item.id.toLowerCase() === teamId.toLowerCase())
+      if (!team) throw new ApiError(404, 'This team is not available to your account.')
+      project = projectsResponse.projects.find((item) =>
+        item.id.toLowerCase() === projectId.toLowerCase() &&
+        item.teamId.toLowerCase() === teamId.toLowerCase(),
+      ) ?? null
+      if (!project) throw new ApiError(404, 'The project was not found in this team.')
+
+      const projectContent = app.querySelector<HTMLElement>('#project-content')
+      const teamName = app.querySelector<HTMLElement>('#project-team-name')
+      const projectName = app.querySelector<HTMLElement>('#project-name')
+      const projectDescription = app.querySelector<HTMLElement>('#project-description')
+      const ownerControls = app.querySelector<HTMLElement>('#project-owner-controls')
+      const nameInput = editForm?.querySelector<HTMLInputElement>('input[name="name"]')
+      const descriptionInput = editForm?.querySelector<HTMLTextAreaElement>('textarea[name="description"]')
+      if (!projectContent || !teamName || !projectName || !projectDescription || !ownerControls) return
+
+      teamName.textContent = team.name
+      projectName.textContent = project.name
+      projectDescription.textContent = project.description || 'No description provided.'
+      ownerControls.hidden = team.role !== 'Owner'
+      if (nameInput) nameInput.value = project.name
+      if (descriptionInput) descriptionInput.value = project.description
+      projectContent.hidden = false
+      loading.hidden = true
+      void loadProjectTasks()
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      loading.hidden = true
+      showError(pageError, error)
+    }
+  }
+
+  async function loadProjectTasks(): Promise<void> {
+    const state = app.querySelector<HTMLElement>('#project-tasks-state')
+    const taskList = app.querySelector<HTMLElement>('#project-task-list')
+    const tasksError = app.querySelector<HTMLElement>('#project-tasks-error')
+    if (!state || !taskList || !tasksError) return
+
+    state.hidden = false
+    state.innerHTML = '<span class="loading-dot"></span> Loading tasks…'
+    taskList.hidden = true
+    clearError(tasksError)
+    try {
+      const response = await api.getProjectTasks(projectId)
+      if (version !== renderVersion || !state.isConnected) return
+      state.hidden = true
+      if (response.tasks.length === 0) {
+        state.innerHTML = '<div class="empty-state"><h3>This project doesn’t have any tasks yet.</h3></div>'
+        state.hidden = false
+        return
+      }
+      taskList.innerHTML = renderTaskList(response.tasks)
+      taskList.hidden = false
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      state.hidden = true
+      showError(tasksError, error)
+    }
+  }
+}
+
 function render(): void {
   renderVersion += 1
   const path = normalizePath(window.location.pathname)
@@ -760,6 +1211,11 @@ function render(): void {
     const teamRoute = /^\/teams\/([^/]+)$/.exec(path)
     if (teamRoute) {
       renderTeamDetails(teamRoute[1], renderVersion)
+      return
+    }
+    const projectRoute = /^\/teams\/([^/]+)\/projects\/([^/]+)$/.exec(path)
+    if (projectRoute) {
+      renderProjectDetails(projectRoute[1], projectRoute[2], renderVersion)
       return
     }
     navigate('/teams', true)

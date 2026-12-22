@@ -35,6 +35,35 @@ export interface TeamMemberListResponse {
   members: TeamMemberResponse[]
 }
 
+export interface ProjectResponse {
+  id: string
+  teamId: string
+  name: string
+  description: string
+  createdAt: string
+}
+
+export interface ProjectListResponse {
+  projects: ProjectResponse[]
+}
+
+export interface TaskResponse {
+  id: string
+  projectId: string
+  title: string
+  description: string
+  assigneeId: string | null
+  createdById: string
+  status: 'ToDo' | 'InProgress' | 'InReview' | 'Done'
+  createdAt: string
+  updatedAt: string
+  dueDate: string | null
+}
+
+export interface TaskListResponse {
+  tasks: TaskResponse[]
+}
+
 export interface ValidationErrors {
   [field: string]: string[]
 }
@@ -213,6 +242,38 @@ export const api = {
     return request<void>(
       `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
       { method: 'DELETE' },
+    )
+  },
+
+  getTeamProjects(teamId: string): Promise<ProjectListResponse> {
+    return request<ProjectListResponse>(
+      `/api/teams/${encodeURIComponent(teamId)}/projects`,
+    )
+  },
+
+  createProject(teamId: string, name: string, description: string): Promise<ProjectResponse> {
+    return postJson<ProjectResponse>(
+      `/api/teams/${encodeURIComponent(teamId)}/projects`,
+      { name, description },
+    )
+  },
+
+  updateProject(projectId: string, name: string, description: string): Promise<ProjectResponse> {
+    return request<ProjectResponse>(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ name, description }),
+    })
+  },
+
+  deleteProject(projectId: string): Promise<void> {
+    return request<void>(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  getProjectTasks(projectId: string): Promise<TaskListResponse> {
+    return request<TaskListResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/tasks`,
     )
   },
 }
