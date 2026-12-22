@@ -17,12 +17,14 @@ public sealed class ProjectService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
+        {
+            return new ProjectOperationResult<ProjectResponse>(ProjectOperationStatus.TeamNotFound, null);
+        }
+
         if (accessStatus != TeamAccessStatus.Owner)
         {
-            var failureStatus = accessStatus == TeamAccessStatus.TeamNotFound
-                ? TeamAccessStatus.TeamNotFound
-                : TeamAccessStatus.Forbidden;
-            return new ProjectOperationResult<ProjectResponse>(failureStatus, null);
+            return new ProjectOperationResult<ProjectResponse>(ProjectOperationStatus.Forbidden, null);
         }
 
         var createdAt = DateTime.UtcNow;
@@ -39,8 +41,76 @@ public sealed class ProjectService(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new ProjectOperationResult<ProjectResponse>(
-            TeamAccessStatus.Owner,
+            ProjectOperationStatus.Success,
             ToResponse(project));
+    }
+
+    public async Task<ProjectOperationResult<ProjectResponse>> UpdateAsync(
+        Guid projectId,
+        Guid userId,
+        string name,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        var project = await dbContext.Projects
+            .SingleOrDefaultAsync(item => item.Id == projectId, cancellationToken);
+        if (project is null)
+        {
+            return new ProjectOperationResult<ProjectResponse>(ProjectOperationStatus.ProjectNotFound, null);
+        }
+
+        var accessStatus = await teamAccessService.GetStatusAsync(
+            project.TeamId,
+            userId,
+            cancellationToken);
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
+        {
+            return new ProjectOperationResult<ProjectResponse>(ProjectOperationStatus.TeamNotFound, null);
+        }
+
+        if (accessStatus != TeamAccessStatus.Owner)
+        {
+            return new ProjectOperationResult<ProjectResponse>(ProjectOperationStatus.Forbidden, null);
+        }
+
+        project.Name = name;
+        project.Description = description;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new ProjectOperationResult<ProjectResponse>(
+            ProjectOperationStatus.Success,
+            ToResponse(project));
+    }
+
+    public async Task<ProjectOperationStatus> DeleteAsync(
+        Guid projectId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var project = await dbContext.Projects
+            .SingleOrDefaultAsync(item => item.Id == projectId, cancellationToken);
+        if (project is null)
+        {
+            return ProjectOperationStatus.ProjectNotFound;
+        }
+
+        var accessStatus = await teamAccessService.GetStatusAsync(
+            project.TeamId,
+            userId,
+            cancellationToken);
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
+        {
+            return ProjectOperationStatus.TeamNotFound;
+        }
+
+        if (accessStatus != TeamAccessStatus.Owner)
+        {
+            return ProjectOperationStatus.Forbidden;
+        }
+
+        dbContext.Projects.Remove(project);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return ProjectOperationStatus.Success;
     }
 
     public async Task<ProjectOperationResult<ProjectListResponse>> GetForTeamAsync(
@@ -49,9 +119,14 @@ public sealed class ProjectService(
         CancellationToken cancellationToken)
     {
         var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus is TeamAccessStatus.TeamNotFound or TeamAccessStatus.Forbidden)
+        if (accessStatus == TeamAccessStatus.TeamNotFound)
         {
-            return new ProjectOperationResult<ProjectListResponse>(accessStatus, null);
+            return new ProjectOperationResult<ProjectListResponse>(ProjectOperationStatus.TeamNotFound, null);
+        }
+
+        if (accessStatus == TeamAccessStatus.Forbidden)
+        {
+            return new ProjectOperationResult<ProjectListResponse>(ProjectOperationStatus.Forbidden, null);
         }
 
         var projects = await dbContext.Projects
@@ -60,7 +135,7 @@ public sealed class ProjectService(
             .ToListAsync(cancellationToken);
 
         return new ProjectOperationResult<ProjectListResponse>(
-            accessStatus,
+            ProjectOperationStatus.Success,
             new ProjectListResponse(projects.Select(ToResponse).ToArray()));
     }
 

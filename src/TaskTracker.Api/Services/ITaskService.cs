@@ -7,6 +7,7 @@ public enum TaskOperationStatus
 {
     Success,
     ProjectNotFound,
+    TaskNotFound,
     Forbidden,
     InvalidAssignee
 }
@@ -23,6 +24,21 @@ public interface ITaskService
         Guid? assigneeId,
         TaskItemStatus status,
         DateTimeOffset? dueDate,
+        CancellationToken cancellationToken);
+
+    Task<TaskOperationResult<TaskResponse>> UpdateAsync(
+        Guid taskId,
+        Guid userId,
+        string title,
+        string description,
+        TaskItemStatus status,
+        Guid? assigneeId,
+        DateTimeOffset? dueDate,
+        CancellationToken cancellationToken);
+
+    Task<TaskOperationStatus> DeleteAsync(
+        Guid taskId,
+        Guid userId,
         CancellationToken cancellationToken);
 
     Task<TaskOperationResult<TaskListResponse>> GetForProjectAsync(

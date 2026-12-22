@@ -32,6 +32,27 @@ public static class TaskEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        endpoints.MapPut("/api/tasks/{taskId:guid}", UpdateAsync)
+            .RequireAuthorization()
+            .WithName("UpdateTask")
+            .WithSummary("Update a task.")
+            .WithDescription("Updates mutable task fields for a team member. Assignees must belong to the project's team.")
+            .Produces<TaskResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
+        endpoints.MapDelete("/api/tasks/{taskId:guid}", DeleteAsync)
+            .RequireAuthorization()
+            .WithName("DeleteTask")
+            .WithSummary("Delete a task.")
+            .WithDescription("Deletes a task for a team Owner or Member.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 
@@ -118,5 +139,88 @@ public static class TaskEndpoints
         var tasks = result.Value
             ?? throw new InvalidOperationException("Task listing succeeded without a response.");
         return TypedResults.Ok(tasks);
+    }
+
+    private static async Task<Results<
+        Ok<TaskResponse>,
+        NotFound,
+        ForbidHttpResult,
+        UnauthorizedHttpResult,
+        ValidationProblem>> UpdateAsync(
+        Guid taskId,
+        UpdateTaskRequest request,
+        ClaimsPrincipal principal,
+        UserManager<ApplicationUser> userManager,
+        ITaskService taskService,
+        CancellationToken cancellationToken)
+    {
+        var user = await userManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var result = await taskService.UpdateAsync(
+            taskId,
+            user.Id,
+            request.Title,
+            request.Description,
+            request.Status,
+            request.AssigneeId,
+            request.DueDate,
+            cancellationToken);
+
+        if (result.Status is TaskOperationStatus.TaskNotFound or TaskOperationStatus.ProjectNotFound)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (result.Status == TaskOperationStatus.Forbidden)
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (result.Status == TaskOperationStatus.InvalidAssignee)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.AssigneeId)] = ["Assignee must be a member of the task's team."]
+            });
+        }
+
+        var task = result.Value
+            ?? throw new InvalidOperationException("Task update succeeded without a task response.");
+        return TypedResults.Ok(task);
+    }
+
+    private static async Task<Results<
+        NoContent,
+        NotFound,
+        ForbidHttpResult,
+        UnauthorizedHttpResult>> DeleteAsync(
+        Guid taskId,
+        ClaimsPrincipal principal,
+        UserManager<ApplicationUser> userManager,
+        ITaskService taskService,
+        CancellationToken cancellationToken)
+    {
+        var user = await userManager.GetUserAsync(principal);
+        if (user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var status = await taskService.DeleteAsync(taskId, user.Id, cancellationToken);
+        if (status is TaskOperationStatus.TaskNotFound or TaskOperationStatus.ProjectNotFound)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (status == TaskOperationStatus.Forbidden)
+        {
+            return TypedResults.Forbid();
+        }
+
+        return TypedResults.NoContent();
     }
 }

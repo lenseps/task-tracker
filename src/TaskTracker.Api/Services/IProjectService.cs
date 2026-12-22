@@ -2,7 +2,15 @@ using TaskTracker.Api.Contracts;
 
 namespace TaskTracker.Api.Services;
 
-public sealed record ProjectOperationResult<T>(TeamAccessStatus Status, T? Value);
+public enum ProjectOperationStatus
+{
+    Success,
+    TeamNotFound,
+    ProjectNotFound,
+    Forbidden
+}
+
+public sealed record ProjectOperationResult<T>(ProjectOperationStatus Status, T? Value);
 
 public interface IProjectService
 {
@@ -11,6 +19,18 @@ public interface IProjectService
         Guid userId,
         string name,
         string description,
+        CancellationToken cancellationToken);
+
+    Task<ProjectOperationResult<ProjectResponse>> UpdateAsync(
+        Guid projectId,
+        Guid userId,
+        string name,
+        string description,
+        CancellationToken cancellationToken);
+
+    Task<ProjectOperationStatus> DeleteAsync(
+        Guid projectId,
+        Guid userId,
         CancellationToken cancellationToken);
 
     Task<ProjectOperationResult<ProjectListResponse>> GetForTeamAsync(

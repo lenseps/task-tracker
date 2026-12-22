@@ -117,3 +117,30 @@ Content-Type: application/json
 
 ### Remove a team member (Owner only)
 DELETE {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/members/00000000-0000-0000-0000-000000000004
+
+### Update a project (Owner only)
+PUT {{TaskTracker.Api_HostAddress}}/api/projects/{{projectId}}
+Content-Type: application/json
+
+{
+  "name": "Updated project",
+  "description": "Updated project description."
+}
+
+### Delete a project (Owner only; cascades to its tasks and task data)
+DELETE {{TaskTracker.Api_HostAddress}}/api/projects/{{projectId}}
+
+### Update a task (Owner or Member; null clears assignee and due date)
+PUT {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}
+Content-Type: application/json
+
+{
+  "title": "Updated task",
+  "description": "Updated task description.",
+  "status": "InProgress",
+  "assigneeId": null,
+  "dueDate": null
+}
+
+### Delete a task (Owner or Member)
+DELETE {{TaskTracker.Api_HostAddress}}/api/tasks/{{taskId}}
