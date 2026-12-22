@@ -63,6 +63,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -80,6 +82,27 @@ app.MapTaskEndpoints();
 app.MapCommentEndpoints();
 app.MapLabelEndpoints();
 app.MapTaskLabelEndpoints();
+app.MapFallback(async (HttpContext context) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api"))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    var webRoot = app.Environment.WebRootPath;
+    var indexPath = string.IsNullOrEmpty(webRoot)
+        ? null
+        : Path.Combine(webRoot, "index.html");
+    if (indexPath is null || !File.Exists(indexPath))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    context.Response.ContentType = "text/html; charset=utf-8";
+    await context.Response.SendFileAsync(indexPath);
+});
 
 app.Run();
 

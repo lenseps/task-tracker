@@ -1,0 +1,182 @@
+export interface UserResponse {
+  id: string
+  email: string
+  userName: string
+}
+
+export interface TeamListItemResponse {
+  id: string
+  name: string
+  description: string
+  role: 'Owner' | 'Member'
+  createdAt: string
+}
+
+export interface TeamListResponse {
+  teams: TeamListItemResponse[]
+}
+
+export interface TeamResponse {
+  id: string
+  name: string
+  description: string
+  createdAt: string
+}
+
+export interface ValidationErrors {
+  [field: string]: string[]
+}
+
+type ErrorPayload = {
+  detail?: unknown
+  title?: unknown
+  errors?: unknown
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly validationErrors: ValidationErrors
+
+  constructor(
+    status: number,
+    message: string,
+    validationErrors: ValidationErrors = {},
+  ) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.validationErrors = validationErrors
+  }
+}
+
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function readValidationErrors(value: unknown): ValidationErrors {
+  if (!isRecord(value)) return {}
+
+  return Object.fromEntries(
+    Object.entries(value).map(([field, messages]) => [
+      field,
+      Array.isArray(messages)
+        ? messages.filter((message): message is string => typeof message === 'string')
+        : typeof messages === 'string'
+          ? [messages]
+          : [],
+    ]),
+  )
+}
+
+function defaultErrorMessage(status: number): string {
+  switch (status) {
+    case 401:
+      return 'Please sign in to continue.'
+    case 403:
+      return "You don't have permission to do that."
+    case 404:
+      return 'The requested resource was not found.'
+    case 400:
+      return 'Please review the information and try again.'
+    default:
+      return 'The request could not be completed. Please try again.'
+  }
+}
+
+function createApiError(status: number, payload: unknown): ApiError {
+  if (isRecord(payload)) {
+    const body = payload as ErrorPayload
+    const validationErrors = readValidationErrors(body.errors)
+    const hasValidationErrors = Object.values(validationErrors).some((messages) => messages.length > 0)
+    const detail = typeof body.detail === 'string' ? body.detail : undefined
+    const title = typeof body.title === 'string' ? body.title : undefined
+
+    return new ApiError(
+      status,
+      detail || (hasValidationErrors ? 'Please review the highlighted fields.' : title) || defaultErrorMessage(status),
+      validationErrors,
+    )
+  }
+
+  return new ApiError(status, typeof payload === 'string' && payload ? payload : defaultErrorMessage(status))
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+    })
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new ApiError(0, 'Could not connect to TaskTracker. Check that the API is running.')
+    }
+    throw error
+  }
+
+  const responseText = await response.text()
+  let payload: unknown
+  if (responseText) {
+    try {
+      payload = JSON.parse(responseText) as unknown
+    } catch {
+      payload = responseText
+    }
+  }
+
+  if (!response.ok) {
+    throw createApiError(response.status, payload)
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  if (responseText && typeof payload === 'string') {
+    throw new ApiError(response.status, 'The server returned an unexpected response.')
+  }
+
+  return payload as T
+}
+
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export const api = {
+  login(email: string, password: string): Promise<UserResponse> {
+    return postJson<UserResponse>('/api/auth/login', { email, password })
+  },
+
+  register(email: string, userName: string, password: string): Promise<UserResponse> {
+    return postJson<UserResponse>('/api/auth/register', { email, userName, password })
+  },
+
+  getCurrentUser(): Promise<UserResponse> {
+    return request<UserResponse>('/api/auth/me')
+  },
+
+  logout(): Promise<void> {
+    return request<void>('/api/auth/logout', { method: 'POST' })
+  },
+
+  getTeams(): Promise<TeamListResponse> {
+    return request<TeamListResponse>('/api/teams')
+  },
+
+  createTeam(name: string, description: string): Promise<TeamResponse> {
+    return postJson<TeamResponse>('/api/teams', { name, description })
+  },
+}

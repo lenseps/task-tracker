@@ -80,6 +80,11 @@ appsettings.*.local.json
 
 # ASP.NET Core
 wwwroot/lib/
+/src/TaskTracker.Api/wwwroot/
+
+# Vite frontend
+/frontend/node_modules/
+/frontend/dist/
 
 # Temporary files
 *.tmp
