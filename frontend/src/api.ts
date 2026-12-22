@@ -23,6 +23,18 @@ export interface TeamResponse {
   createdAt: string
 }
 
+export interface TeamMemberResponse {
+  userId: string
+  email: string | null
+  userName: string | null
+  role: 'Owner' | 'Member'
+  joinedAt: string
+}
+
+export interface TeamMemberListResponse {
+  members: TeamMemberResponse[]
+}
+
 export interface ValidationErrors {
   [field: string]: string[]
 }
@@ -78,6 +90,8 @@ function defaultErrorMessage(status: number): string {
       return "You don't have permission to do that."
     case 404:
       return 'The requested resource was not found.'
+    case 409:
+      return 'This change conflicts with the current team membership. Refresh the page and try again.'
     case 400:
       return 'Please review the information and try again.'
     default:
@@ -178,5 +192,27 @@ export const api = {
 
   createTeam(name: string, description: string): Promise<TeamResponse> {
     return postJson<TeamResponse>('/api/teams', { name, description })
+  },
+
+  getTeam(teamId: string): Promise<TeamResponse> {
+    return request<TeamResponse>(`/api/teams/${encodeURIComponent(teamId)}`)
+  },
+
+  getTeamMembers(teamId: string): Promise<TeamMemberListResponse> {
+    return request<TeamMemberListResponse>(`/api/teams/${encodeURIComponent(teamId)}/members`)
+  },
+
+  addTeamMember(teamId: string, email: string): Promise<TeamMemberResponse> {
+    return postJson<TeamMemberResponse>(
+      `/api/teams/${encodeURIComponent(teamId)}/members`,
+      { email },
+    )
+  },
+
+  removeTeamMember(teamId: string, userId: string): Promise<void> {
+    return request<void>(
+      `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' },
+    )
   },
 }

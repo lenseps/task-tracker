@@ -1,5 +1,11 @@
 import './style.css'
-import { api, ApiError, type TeamListItemResponse, type UserResponse } from './api'
+import {
+  api,
+  ApiError,
+  type TeamListItemResponse,
+  type TeamMemberResponse,
+  type UserResponse,
+} from './api'
 
 const appElement = document.querySelector<HTMLElement>('#app')
 if (!appElement) throw new Error('The application root element is missing.')
@@ -271,7 +277,7 @@ function formatDate(value: string): string {
 
 function renderTeamCards(teams: TeamListItemResponse[]): string {
   return teams.map((team) => `
-    <article class="team-card">
+    <a class="team-card" href="/teams/${encodeURIComponent(team.id)}" data-route>
       <div class="team-card__top">
         <span class="team-icon" aria-hidden="true">${escapeHtml(initials(team.name))}</span>
         <span class="role-badge role-badge--${team.role === 'Owner' ? 'owner' : 'member'}">
@@ -281,10 +287,10 @@ function renderTeamCards(teams: TeamListItemResponse[]): string {
       <h3>${escapeHtml(team.name)}</h3>
       <p class="team-card__description">${escapeHtml(team.description)}</p>
       <div class="team-card__footer">
-        <span>Team workspace</span>
+        <span>View team&nbsp; →</span>
         <span>${escapeHtml(formatDate(team.createdAt))}</span>
       </div>
-    </article>
+    </a>
   `).join('')
 }
 
@@ -482,6 +488,252 @@ async function loadTeams(version: number): Promise<void> {
   }
 }
 
+function renderTeamDetails(teamId: string, version: number): void {
+  const userName = currentUser?.userName ?? ''
+  const email = currentUser?.email ?? ''
+  app.innerHTML = `
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/teams" data-route>
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>TaskTracker</span>
+        </a>
+        <div class="topbar__account">
+          <span class="avatar" aria-hidden="true">${escapeHtml(initials(userName || email))}</span>
+          <span class="account-name">${escapeHtml(userName)}</span>
+          <button class="button button--quiet button--small" id="logout-button" type="button">Sign out</button>
+        </div>
+      </header>
+      <main class="workspace">
+        <a class="back-link" href="/teams" data-route><span aria-hidden="true">←</span> Back to teams</a>
+        <div id="team-page-error" hidden></div>
+        <div id="team-details-state" class="team-page-state" role="status" aria-live="polite">
+          <span class="loading-dot"></span> Loading team details…
+        </div>
+        <section id="team-details-content" class="team-details-header" hidden aria-labelledby="team-name">
+          <div>
+            <span class="eyebrow">Team workspace</span>
+            <h1 id="team-name"></h1>
+            <p id="team-description"></p>
+          </div>
+          <div class="team-role-card">
+            <span class="team-role-card__label">Your role</span>
+            <span id="current-team-role"></span>
+          </div>
+        </section>
+        <section id="team-members-section" class="team-members-section" hidden aria-labelledby="members-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="members-title">Team members</h2>
+              <p id="member-count"></p>
+            </div>
+          </div>
+          <div id="members-error" hidden></div>
+          <section class="add-member-panel" id="add-member-panel" hidden aria-labelledby="add-member-title">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Owner controls</span>
+                <h2 id="add-member-title">Add a member</h2>
+              </div>
+            </div>
+            <p class="panel-description">The person must already have a TaskTracker account. They’ll be added with the Member role.</p>
+            <div id="add-member-error" hidden></div>
+            <form id="add-member-form" class="add-member-form">
+              <label class="field">
+                <span>Account email</span>
+                <input name="email" type="email" autocomplete="email" placeholder="person@example.com" required />
+              </label>
+              <button class="button button--primary" type="submit">Add member</button>
+            </form>
+          </section>
+          <div id="team-members-list" class="member-list" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+  `
+
+  app.querySelector<HTMLButtonElement>('#logout-button')?.addEventListener('click', (event) => {
+    const button = event.currentTarget
+    const pageError = app.querySelector<HTMLElement>('#team-page-error')
+    if (!(button instanceof HTMLButtonElement) || !pageError) return
+    button.disabled = true
+    clearError(pageError)
+    void api.logout()
+      .then(() => {
+        currentUser = null
+        authNotice = null
+        navigate('/login', true)
+      })
+      .catch((error: unknown) => {
+        if (!redirectForExpiredSession(error)) showError(pageError, error)
+      })
+      .finally(() => {
+        if (button.isConnected) button.disabled = false
+      })
+  })
+
+  const addMemberForm = app.querySelector<HTMLFormElement>('#add-member-form')
+  const addMemberError = app.querySelector<HTMLElement>('#add-member-error')
+  addMemberForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (!addMemberForm.reportValidity() || !addMemberError) return
+    clearError(addMemberError)
+    const values = new FormData(addMemberForm)
+    const memberEmail = String(values.get('email') ?? '').trim()
+    const submitButton = addMemberForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submitButton) submitButton.disabled = true
+
+    void api.addTeamMember(teamId, memberEmail)
+      .then(async () => {
+        if (version !== renderVersion) return
+        addMemberForm.reset()
+        await refreshTeamMembers(teamId, version)
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && addMemberError.isConnected) showError(addMemberError, error)
+      })
+      .finally(() => {
+        if (submitButton?.isConnected) submitButton.disabled = false
+      })
+  })
+
+  const membersList = app.querySelector<HTMLElement>('#team-members-list')
+  membersList?.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return
+    const button = event.target.closest<HTMLButtonElement>('[data-remove-member]')
+    const userId = button?.dataset.removeMember
+    if (!button || !userId) return
+    const member = displayedMembers.find((item) => item.userId === userId)
+    if (!member || member.userId.toLowerCase() === currentUser?.id.toLowerCase()) return
+    const memberName = member.userName || member.email || 'this member'
+    if (!window.confirm(`Remove ${memberName} from this team?`)) return
+
+    button.disabled = true
+    const membersError = app.querySelector<HTMLElement>('#members-error')
+    if (membersError) clearError(membersError)
+    void api.removeTeamMember(teamId, userId)
+      .then(() => refreshTeamMembers(teamId, version))
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && membersError?.isConnected) showError(membersError, error)
+      })
+      .finally(() => {
+        if (button.isConnected) button.disabled = false
+      })
+  })
+
+  let displayedMembers: TeamMemberResponse[] = []
+  void loadTeamDetails(teamId, version)
+
+  async function refreshTeamMembers(teamId: string, version: number): Promise<void> {
+    try {
+      const response = await api.getTeamMembers(teamId)
+      if (version !== renderVersion) return
+      displayedMembers = response.members
+      updateTeamMembers(displayedMembers)
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      const membersError = app.querySelector<HTMLElement>('#members-error')
+      if (membersError) showError(membersError, error)
+    }
+  }
+
+  async function loadTeamDetails(teamId: string, version: number): Promise<void> {
+    const detailsState = app.querySelector<HTMLElement>('#team-details-state')
+    const pageError = app.querySelector<HTMLElement>('#team-page-error')
+    if (!detailsState || !pageError) return
+
+    try {
+      const [team, memberResponse] = await Promise.all([
+        api.getTeam(teamId),
+        api.getTeamMembers(teamId),
+      ])
+      if (version !== renderVersion || !detailsState.isConnected) return
+
+      const name = app.querySelector<HTMLElement>('#team-name')
+      const description = app.querySelector<HTMLElement>('#team-description')
+      const details = app.querySelector<HTMLElement>('#team-details-content')
+      const membersSection = app.querySelector<HTMLElement>('#team-members-section')
+      if (!name || !description || !details || !membersSection) return
+
+      name.textContent = team.name
+      description.textContent = team.description || 'No description provided.'
+      details.hidden = false
+      detailsState.hidden = true
+      membersSection.hidden = false
+      displayedMembers = memberResponse.members
+      updateTeamMembers(displayedMembers)
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      detailsState.hidden = true
+      showError(pageError, error)
+    }
+  }
+
+  function updateTeamMembers(members: TeamMemberResponse[]): void {
+    const member = members.find((item) => item.userId.toLowerCase() === currentUser?.id.toLowerCase())
+    if (!member) {
+      const pageError = app.querySelector<HTMLElement>('#team-page-error')
+      if (pageError) showError(pageError, new ApiError(403, 'Your team membership could not be confirmed.'))
+      return
+    }
+
+    const role = app.querySelector<HTMLElement>('#current-team-role')
+    const list = app.querySelector<HTMLElement>('#team-members-list')
+    const count = app.querySelector<HTMLElement>('#member-count')
+    const addMemberPanel = app.querySelector<HTMLElement>('#add-member-panel')
+    if (!role || !list || !count || !addMemberPanel) return
+
+    role.innerHTML = `<span class="role-badge role-badge--${member.role === 'Owner' ? 'owner' : 'member'}">${escapeHtml(member.role)}</span>`
+    count.textContent = `${members.length} ${members.length === 1 ? 'person' : 'people'} in this team`
+    addMemberPanel.hidden = member.role !== 'Owner'
+    list.innerHTML = renderMemberList(members, member.role === 'Owner')
+    const membersError = app.querySelector<HTMLElement>('#members-error')
+    if (membersError) clearError(membersError)
+  }
+}
+
+function renderMemberList(members: TeamMemberResponse[], canManage: boolean): string {
+  if (members.length === 0) {
+    return '<div class="empty-state"><h3>No team members were found.</h3></div>'
+  }
+
+  const ownerCount = members.filter((member) => member.role === 'Owner').length
+  return members.map((member) => {
+    const isCurrentUser = member.userId.toLowerCase() === currentUser?.id.toLowerCase()
+    const canRemove = canManage && !isCurrentUser &&
+      (member.role !== 'Owner' || ownerCount > 1)
+    const userName = member.userName || 'Username unavailable'
+    const memberEmail = member.email || 'Email unavailable'
+    const joinedAt = formatDate(member.joinedAt) || 'Date unavailable'
+
+    return `
+      <article class="member-row">
+        <div class="member-identity">
+          <strong>${escapeHtml(userName)}${isCurrentUser ? ' <span class="you-label">(you)</span>' : ''}</strong>
+          <span>${escapeHtml(memberEmail)}</span>
+        </div>
+        <div class="member-role">
+          <span class="member-field-label">Role</span>
+          <span class="role-badge role-badge--${member.role === 'Owner' ? 'owner' : 'member'}">${escapeHtml(member.role)}</span>
+        </div>
+        <div class="member-joined">
+          <span class="member-field-label">Joined</span>
+          <span>${escapeHtml(joinedAt)}</span>
+        </div>
+        <div class="member-actions">
+          ${canRemove
+            ? `<button class="button button--quiet button--small" type="button" data-remove-member="${escapeHtml(member.userId)}">Remove</button>`
+            : ''}
+        </div>
+      </article>
+    `
+  }).join('')
+}
+
 function render(): void {
   renderVersion += 1
   const path = normalizePath(window.location.pathname)
@@ -503,6 +755,11 @@ function render(): void {
     }
     if (path === '/teams') {
       renderTeams(renderVersion)
+      return
+    }
+    const teamRoute = /^\/teams\/([^/]+)$/.exec(path)
+    if (teamRoute) {
+      renderTeamDetails(teamRoute[1], renderVersion)
       return
     }
     navigate('/teams', true)
