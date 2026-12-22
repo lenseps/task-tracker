@@ -34,3 +34,12 @@ POST {{TaskTracker.Api_HostAddress}}/api/auth/logout
 
 ### Get the current user (send the application cookie from a successful login)
 GET {{TaskTracker.Api_HostAddress}}/api/auth/me
+
+### Create a team (send the application cookie from a successful login)
+POST {{TaskTracker.Api_HostAddress}}/api/teams
+Content-Type: application/json
+
+{
+  "name": "Task Tracker Team",
+  "description": "A team for organizing project work."
+}

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaskTracker.Api.Endpoints;
+using TaskTracker.Api.Services;
 using TaskTracker.Infrastructure.Data;
 using TaskTracker.Infrastructure.Identity;
 
@@ -14,6 +15,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(connectionString));
+builder.Services.AddScoped<ITeamCreationService, TeamCreationService>();
 
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>()
@@ -65,6 +67,7 @@ if (app.Environment.IsEnvironment("Testing"))
 }
 
 app.MapAuthenticationEndpoints();
+app.MapTeamEndpoints();
 
 app.Run();
 
