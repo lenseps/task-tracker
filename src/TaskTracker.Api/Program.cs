@@ -21,6 +21,7 @@ builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<ILabelService, LabelService>();
+builder.Services.AddScoped<ITeamManagementService, TeamManagementService>();
 
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>()

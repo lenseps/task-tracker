@@ -97,3 +97,23 @@ Content-Type: application/json
 
 ### List team labels (send the application cookie from a successful login)
 GET {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/labels
+
+### List teams for the current user
+GET {{TaskTracker.Api_HostAddress}}/api/teams
+
+### Get team details
+GET {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}
+
+### List team members
+GET {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/members
+
+### Add a registered user to a team (Owner only)
+POST {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/members
+Content-Type: application/json
+
+{
+  "email": "member@example.com"
+}
+
+### Remove a team member (Owner only)
+DELETE {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/members/00000000-0000-0000-0000-000000000004
