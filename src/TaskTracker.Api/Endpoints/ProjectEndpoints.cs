@@ -60,12 +60,12 @@ public static class ProjectEndpoints
             request.Description,
             cancellationToken);
 
-        if (result.Status == ProjectOperationStatus.TeamNotFound)
+        if (result.Status == TeamAccessStatus.TeamNotFound)
         {
             return TypedResults.NotFound();
         }
 
-        if (result.Status == ProjectOperationStatus.Forbidden)
+        if (result.Status == TeamAccessStatus.NotMember)
         {
             return TypedResults.Forbid();
         }
@@ -93,12 +93,12 @@ public static class ProjectEndpoints
         }
 
         var result = await projectService.GetForTeamAsync(teamId, user.Id, cancellationToken);
-        if (result.Status == ProjectOperationStatus.TeamNotFound)
+        if (result.Status == TeamAccessStatus.TeamNotFound)
         {
             return TypedResults.NotFound();
         }
 
-        if (result.Status == ProjectOperationStatus.Forbidden)
+        if (result.Status == TeamAccessStatus.NotMember)
         {
             return TypedResults.Forbid();
         }

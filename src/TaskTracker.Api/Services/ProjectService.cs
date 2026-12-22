@@ -5,7 +5,9 @@ using TaskTracker.Infrastructure.Data;
 
 namespace TaskTracker.Api.Services;
 
-public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectService
+public sealed class ProjectService(
+    ApplicationDbContext dbContext,
+    ITeamAccessService teamAccessService) : IProjectService
 {
     public async Task<ProjectOperationResult<ProjectResponse>> CreateAsync(
         Guid teamId,
@@ -14,8 +16,8 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
         string description,
         CancellationToken cancellationToken)
     {
-        var accessStatus = await GetAccessStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus != ProjectOperationStatus.Success)
+        var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
+        if (accessStatus != TeamAccessStatus.Member)
         {
             return new ProjectOperationResult<ProjectResponse>(accessStatus, null);
         }
@@ -34,7 +36,7 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new ProjectOperationResult<ProjectResponse>(
-            ProjectOperationStatus.Success,
+            TeamAccessStatus.Member,
             ToResponse(project));
     }
 
@@ -43,8 +45,8 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
         Guid userId,
         CancellationToken cancellationToken)
     {
-        var accessStatus = await GetAccessStatusAsync(teamId, userId, cancellationToken);
-        if (accessStatus != ProjectOperationStatus.Success)
+        var accessStatus = await teamAccessService.GetStatusAsync(teamId, userId, cancellationToken);
+        if (accessStatus != TeamAccessStatus.Member)
         {
             return new ProjectOperationResult<ProjectListResponse>(accessStatus, null);
         }
@@ -55,31 +57,8 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
             .ToListAsync(cancellationToken);
 
         return new ProjectOperationResult<ProjectListResponse>(
-            ProjectOperationStatus.Success,
+            TeamAccessStatus.Member,
             new ProjectListResponse(projects.Select(ToResponse).ToArray()));
-    }
-
-    private async Task<ProjectOperationStatus> GetAccessStatusAsync(
-        Guid teamId,
-        Guid userId,
-        CancellationToken cancellationToken)
-    {
-        var teamAccess = await dbContext.Teams
-            .Where(team => team.Id == teamId)
-            .Select(team => new
-            {
-                IsMember = team.Members.Any(member => member.UserId == userId)
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (teamAccess is null)
-        {
-            return ProjectOperationStatus.TeamNotFound;
-        }
-
-        return teamAccess.IsMember
-            ? ProjectOperationStatus.Success
-            : ProjectOperationStatus.Forbidden;
     }
 
     private static ProjectResponse ToResponse(Project project)

@@ -57,3 +57,18 @@ Content-Type: application/json
 
 ### List team projects (send the application cookie from a successful login)
 GET {{TaskTracker.Api_HostAddress}}/api/teams/{{teamId}}/projects
+
+@projectId = 00000000-0000-0000-0000-000000000002
+
+### Create a task (send the application cookie from a successful login)
+POST {{TaskTracker.Api_HostAddress}}/api/projects/{{projectId}}/tasks
+Content-Type: application/json
+
+{
+  "title": "First task",
+  "description": "A task in the selected project.",
+  "status": "ToDo"
+}
+
+### List project tasks (send the application cookie from a successful login)
+GET {{TaskTracker.Api_HostAddress}}/api/projects/{{projectId}}/tasks
