@@ -1,0 +1,218 @@
+.team-details-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 40px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.team-details-header h1 {
+  margin: 8px 0 7px;
+  color: var(--ink);
+  font-family: Manrope, 'Segoe UI', sans-serif;
+  font-size: clamp(30px, 5vw, 40px);
+  letter-spacing: -1.5px;
+  overflow-wrap: anywhere;
+}
+
+.team-details-header p {
+  max-width: 680px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.team-role-card {
+  display: grid;
+  min-width: 150px;
+  gap: 9px;
+  justify-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.team-role-card__label,
+.member-field-label {
+  color: #818b9b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.team-members-section {
+  max-width: 900px;
+}
+
+.team-members-section > .section-heading {
+  margin-bottom: 18px;
+}
+
+.team-labels-section {
+  max-width: 900px;
+  margin: 42px 0;
+}
+
+.team-labels-section .section-heading {
+  margin-bottom: 18px;
+}
+
+.team-label-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 11px;
+}
+
+.team-label-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+}
+
+.label-chip {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: #39465a;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.label-color-swatch {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 1px solid rgb(38 49 70 / 16%);
+  border-radius: 4px;
+  background: #d8dce5;
+}
+
+.label-form-panel {
+  max-width: 580px;
+  margin-bottom: 20px;
+  padding: 22px;
+  border: 1px solid #e2e4f4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgb(34 42 66 / 3%);
+}
+
+.add-member-panel {
+  margin: 0 0 22px;
+  padding: 22px;
+  border: 1px solid #e2e4f4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgb(34 42 66 / 3%);
+}
+
+.add-member-panel .panel-heading {
+  margin-bottom: 8px;
+}
+
+.add-member-panel .panel-heading h2 {
+  font-size: 18px;
+}
+
+.panel-description {
+  margin: 0 0 17px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.add-member-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 13px;
+}
+
+.member-list {
+  display: grid;
+  gap: 10px;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(110px, 0.65fr) minmax(130px, 0.8fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-height: 78px;
+  padding: 14px 17px;
+  border: 1px solid #e7eaf0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.member-identity {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.member-identity strong {
+  overflow: hidden;
+  color: #263146;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.member-identity > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.member-identity .you-label {
+  color: #6259c6;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.member-role,
+.member-joined {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.member-joined > span:last-child {
+  color: #59667a;
+  font-size: 11px;
+}
+
+.member-actions {
+  justify-self: end;
+}
+
+.team-projects-section {
+  margin-bottom: 48px;
+}
+
+.project-card__arrow {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: #efeeff;
+  color: var(--primary);
+  font-size: 17px;
+  font-weight: 700;
+}

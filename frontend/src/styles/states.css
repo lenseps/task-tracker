@@ -1,0 +1,40 @@
+.loading-screen {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.loading-screen .brand-mark {
+  width: 44px;
+  height: 44px;
+  font-size: 21px;
+}
+
+.loading-screen--error {
+  gap: 12px;
+}
+
+.loading-screen--error h1 {
+  max-width: 460px;
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-family: Manrope, 'Segoe UI', sans-serif;
+  font-size: 24px;
+}
+
+.loading-screen--error #session-error {
+  width: min(100%, 440px);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
