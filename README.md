@@ -3,7 +3,21 @@
 
 ## Локальный запуск
 
+### Prerequisites
+
+- .NET 10 SDK
+- Node.js с npm
+- EF Core CLI (`dotnet tool install --global dotnet-ef`)
+
 ### Backend API
+
+Перед первым запуском примените миграции базы данных:
+
+```powershell
+dotnet ef database update --project .\src\TaskTracker.Infrastructure --startup-project .\src\TaskTracker.Api
+```
+
+Команда создаёт или обновляет SQLite-базу, указанную в `ConnectionStrings:DefaultConnection`.
 
 Запустите API в HTTPS-профиле из корня репозитория:
 
