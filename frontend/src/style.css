@@ -1140,6 +1140,100 @@ button:disabled {
   margin-top: 18px;
 }
 
+.comments-section {
+  margin-top: 30px;
+  padding: 22px;
+  border: 1px solid #e5e8f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.comments-section__heading {
+  margin-bottom: 18px;
+}
+
+.comments-section__heading h2 {
+  margin: 0 0 4px;
+  color: #263146;
+  font-family: Manrope, 'Segoe UI', sans-serif;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+}
+
+.comment-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.comment-form textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+
+.comment-form__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.comment-form__actions > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.comment-list {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment-card {
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid #e8ebf1;
+  border-radius: 11px;
+  background: #fbfcfe;
+}
+
+.comment-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.comment-card__header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.comment-card__author {
+  color: #303b50;
+  font-size: 12px;
+}
+
+.comment-card time {
+  color: #818b9b;
+  font-size: 10px;
+}
+
+.comment-card__content {
+  margin: 13px 0 0;
+  color: #4c586b;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comment-card__delete {
+  flex: 0 0 auto;
+}
+
 .loading-screen {
   display: flex;
   min-height: 100vh;
@@ -1371,6 +1465,23 @@ button:disabled {
 
   .task-details-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .comments-section {
+    padding: 17px;
+  }
+
+  .comment-form__actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .comment-form__actions .button {
+    width: 100%;
+  }
+
+  .comment-card {
+    padding: 13px;
   }
 
   .team-role-card {

@@ -72,6 +72,18 @@ export interface TaskRequest {
   dueDate: string | null
 }
 
+export interface CommentResponse {
+  id: string
+  taskItemId: string
+  authorId: string
+  content: string
+  createdAt: string
+}
+
+export interface CommentListResponse {
+  comments: CommentResponse[]
+}
+
 export interface ValidationErrors {
   [field: string]: string[]
 }
@@ -301,6 +313,25 @@ export const api = {
 
   deleteTask(taskId: string): Promise<void> {
     return request<void>(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  getTaskComments(taskId: string): Promise<CommentListResponse> {
+    return request<CommentListResponse>(
+      `/api/tasks/${encodeURIComponent(taskId)}/comments`,
+    )
+  },
+
+  createComment(taskId: string, content: string): Promise<CommentResponse> {
+    return postJson<CommentResponse>(
+      `/api/tasks/${encodeURIComponent(taskId)}/comments`,
+      { content },
+    )
+  },
+
+  deleteComment(commentId: string): Promise<void> {
+    return request<void>(`/api/comments/${encodeURIComponent(commentId)}`, {
       method: 'DELETE',
     })
   },

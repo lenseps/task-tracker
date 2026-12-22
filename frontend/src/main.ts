@@ -2,6 +2,7 @@ import './style.css'
 import {
   api,
   ApiError,
+  type CommentResponse,
   type ProjectResponse,
   type TaskRequest,
   type TaskResponse,
@@ -1010,6 +1011,34 @@ function renderTaskList(
   `).join('')
 }
 
+function renderCommentList(
+  comments: CommentResponse[],
+  members: TeamMemberResponse[],
+): string {
+  return comments.map((comment) => {
+    const author = memberDisplayName(members, comment.authorId)
+    return `
+      <li class="comment-card">
+        <article>
+          <header class="comment-card__header">
+            <div>
+              <strong class="comment-card__author">${escapeHtml(author)}</strong>
+              <time datetime="${escapeHtml(comment.createdAt)}">${escapeHtml(formatTimestamp(comment.createdAt))}</time>
+            </div>
+            <button
+              class="button button--quiet button--small comment-card__delete"
+              type="button"
+              data-comment-id="${escapeHtml(comment.id)}"
+              aria-label="Delete comment by ${escapeHtml(author)}"
+            >Delete</button>
+          </header>
+          <p class="comment-card__content">${escapeHtml(comment.content)}</p>
+        </article>
+      </li>
+    `
+  }).join('')
+}
+
 function renderProjectDetails(teamId: string, projectId: string, version: number): void {
   const userName = currentUser?.userName ?? ''
   const email = currentUser?.email ?? ''
@@ -1467,6 +1496,39 @@ function renderTaskDetails(teamId: string, projectId: string, taskId: string, ve
               </div>
             </form>
           </section>
+          <section class="comments-section" aria-labelledby="comments-title">
+            <div class="section-heading comments-section__heading">
+              <div>
+                <h2 id="comments-title">Comments</h2>
+                <p>Conversation about this task.</p>
+              </div>
+            </div>
+            <div id="comment-feedback" hidden></div>
+            <form id="create-comment-form" class="comment-form">
+              <label class="field">
+                <span>Write a comment</span>
+                <textarea
+                  name="content"
+                  rows="4"
+                  maxlength="4000"
+                  placeholder="Share an update or ask a question…"
+                  required
+                ></textarea>
+              </label>
+              <div class="comment-form__actions">
+                <span>Up to 4,000 characters</span>
+                <button class="button button--primary" type="submit">Add comment</button>
+              </div>
+            </form>
+            <div id="comments-error" hidden></div>
+            <button class="button button--quiet button--small" id="retry-comments" type="button" hidden>
+              Retry loading comments
+            </button>
+            <div id="comments-state" class="team-state" role="status" aria-live="polite">
+              <span class="loading-dot"></span> Loading comments…
+            </div>
+            <ol id="comment-list" class="comment-list" aria-label="Comments on this task" hidden></ol>
+          </section>
         </article>
       </main>
     </div>
@@ -1499,6 +1561,79 @@ function renderTaskDetails(teamId: string, projectId: string, taskId: string, ve
   const editToggle = app.querySelector<HTMLButtonElement>('#edit-task-toggle')
   const editForm = app.querySelector<HTMLFormElement>('#edit-task-form')
   const feedback = app.querySelector<HTMLElement>('#task-feedback')
+  const commentForm = app.querySelector<HTMLFormElement>('#create-comment-form')
+  const commentFeedback = app.querySelector<HTMLElement>('#comment-feedback')
+  const commentList = app.querySelector<HTMLOListElement>('#comment-list')
+  const commentsState = app.querySelector<HTMLElement>('#comments-state')
+  const commentsError = app.querySelector<HTMLElement>('#comments-error')
+  const retryCommentsButton = app.querySelector<HTMLButtonElement>('#retry-comments')
+  let commentSubmitting = false
+
+  commentForm?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (commentSubmitting || !commentForm.reportValidity() || !commentFeedback) return
+    clearError(commentFeedback)
+    const content = String(new FormData(commentForm).get('content') ?? '').trim()
+    if (!content) {
+      showError(commentFeedback, new Error('Comment content is required.'))
+      return
+    }
+    if (content.length > 4000) {
+      showError(commentFeedback, new Error('Comments must be 4,000 characters or fewer.'))
+      return
+    }
+
+    const submitButton = commentForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+    const contentInput = commentForm.querySelector<HTMLTextAreaElement>('textarea[name="content"]')
+    commentSubmitting = true
+    commentForm.setAttribute('aria-busy', 'true')
+    if (submitButton) submitButton.disabled = true
+    if (contentInput) contentInput.disabled = true
+
+    void api.createComment(taskId, content)
+      .then(async () => {
+        if (version !== renderVersion) return
+        commentForm.reset()
+        await loadComments()
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && commentFeedback.isConnected) showError(commentFeedback, error)
+      })
+      .finally(() => {
+        commentSubmitting = false
+        if (commentForm.isConnected) commentForm.removeAttribute('aria-busy')
+        if (submitButton?.isConnected) submitButton.disabled = false
+        if (contentInput?.isConnected) contentInput.disabled = false
+      })
+  })
+
+  retryCommentsButton?.addEventListener('click', () => {
+    void loadComments()
+  })
+
+  commentList?.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return
+    const button = event.target.closest<HTMLButtonElement>('button[data-comment-id]')
+    const commentId = button?.dataset.commentId
+    if (!button || !commentId || !commentFeedback) return
+    if (!window.confirm('Delete this comment? This action cannot be undone.')) return
+
+    button.disabled = true
+    clearError(commentFeedback)
+    void api.deleteComment(commentId)
+      .then(async () => {
+        if (version === renderVersion) await loadComments()
+      })
+      .catch((error: unknown) => {
+        if (redirectForExpiredSession(error)) return
+        if (version === renderVersion && commentFeedback.isConnected) showError(commentFeedback, error)
+      })
+      .finally(() => {
+        if (button.isConnected) button.disabled = false
+      })
+  })
+
   const setEditFormVisible = (visible: boolean): void => {
     if (!editPanel || !editToggle) return
     editPanel.hidden = !visible
@@ -1573,6 +1708,35 @@ function renderTaskDetails(teamId: string, projectId: string, taskId: string, ve
 
   void loadTask()
 
+  async function loadComments(): Promise<void> {
+    if (!commentsState || !commentList || !commentsError || !retryCommentsButton) return
+
+    commentsState.hidden = false
+    commentsState.innerHTML = '<span class="loading-dot"></span> Loading comments…'
+    commentList.hidden = true
+    commentList.replaceChildren()
+    clearError(commentsError)
+    retryCommentsButton.hidden = true
+    try {
+      const response = await api.getTaskComments(taskId)
+      if (version !== renderVersion || !commentsState.isConnected) return
+      if (response.comments.length === 0) {
+        commentsState.innerHTML = '<div class="empty-state"><h3>No comments yet.</h3><p>Start the conversation with your team.</p></div>'
+        return
+      }
+
+      commentsState.hidden = true
+      commentList.innerHTML = renderCommentList(response.comments, teamMembers)
+      commentList.hidden = false
+    } catch (error) {
+      if (version !== renderVersion) return
+      if (redirectForExpiredSession(error)) return
+      commentsState.hidden = true
+      showError(commentsError, error)
+      retryCommentsButton.hidden = false
+    }
+  }
+
   function populateTaskForm(value: TaskResponse): void {
     const title = editForm?.querySelector<HTMLInputElement>('input[name="title"]')
     const description = editForm?.querySelector<HTMLTextAreaElement>('textarea[name="description"]')
@@ -1645,6 +1809,7 @@ function renderTaskDetails(teamId: string, projectId: string, taskId: string, ve
       updateTaskView(task)
       content.hidden = false
       loading.hidden = true
+      void loadComments()
     } catch (error) {
       if (version !== renderVersion) return
       if (redirectForExpiredSession(error)) return
