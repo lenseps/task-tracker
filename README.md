@@ -299,8 +299,6 @@ Pop-Location
 dotnet test .\tests\TaskTracker.Tests\TaskTracker.Tests.csproj
 ```
 
-При подготовке этой документации выполнена команда `dotnet test .\tests\TaskTracker.Tests\TaskTracker.Tests.csproj --no-restore`: **76 пройдено, 0 ошибок, 0 пропущено**.
-
 ## Структура репозитория
 
 ```text
