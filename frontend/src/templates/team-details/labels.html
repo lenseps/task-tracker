@@ -1,0 +1,43 @@
+<section id="team-labels-section" class="team-labels-section" hidden aria-labelledby="team-labels-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="team-labels-title">Labels</h2>
+              <p>Labels available across this team’s tasks.</p>
+            </div>
+            <button class="button button--primary" id="toggle-label-form" type="button" hidden aria-expanded="false">
+              <span aria-hidden="true">＋</span> New label
+            </button>
+          </div>
+          <div id="label-form-error" hidden></div>
+          <section class="label-form-panel" id="label-form-panel" hidden aria-labelledby="label-form-title">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Owner controls</span>
+                <h2 id="label-form-title">Create a label</h2>
+              </div>
+              <button class="icon-button" id="close-label-form" type="button" aria-label="Close label form">×</button>
+            </div>
+            <form id="label-form" class="team-form">
+              <label class="field">
+                <span>Name</span>
+                <input name="name" type="text" maxlength="100" required />
+              </label>
+              <label class="field">
+                <span>Color</span>
+                <input name="color" type="text" maxlength="32" placeholder="For example, #8b5cf6" required />
+              </label>
+              <div class="form-actions">
+                <button class="button button--quiet" id="cancel-label-form" type="button">Cancel</button>
+                <button class="button button--primary" id="label-form-submit" type="submit">Create label</button>
+              </div>
+            </form>
+          </section>
+          <div id="team-labels-error" hidden></div>
+          <button class="button button--quiet button--small" id="retry-team-labels" type="button" hidden>
+            Retry loading labels
+          </button>
+          <div id="team-labels-state" class="team-state" role="status" aria-live="polite">
+            <span class="loading-dot"></span> Loading labels…
+          </div>
+          <div id="team-label-list" class="team-label-list" hidden></div>
+        </section>

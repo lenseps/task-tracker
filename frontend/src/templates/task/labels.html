@@ -1,0 +1,26 @@
+<section class="task-labels-section" aria-labelledby="task-labels-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="task-labels-title">Labels</h2>
+                <p>Labels assigned to this task.</p>
+              </div>
+            </div>
+            <div id="task-label-feedback" hidden></div>
+            <div id="task-labels-error" hidden></div>
+            <button class="button button--quiet button--small" id="retry-task-labels" type="button" hidden>
+              Retry loading labels
+            </button>
+            <div id="task-labels-state" class="team-state" role="status" aria-live="polite">
+              <span class="loading-dot"></span> Loading labels…
+            </div>
+            <div id="task-labels-content" hidden>
+              <ul id="task-label-list" class="task-label-list" aria-label="Assigned task labels"></ul>
+              <form id="assign-task-label-form" class="assign-label-form">
+                <label class="field">
+                  <span>Assign a team label</span>
+                  <select name="labelId" required></select>
+                </label>
+                <button class="button button--primary" id="assign-task-label-button" type="submit">Assign label</button>
+              </form>
+            </div>
+          </section>

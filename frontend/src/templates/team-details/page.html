@@ -1,0 +1,24 @@
+<div class="app-shell">
+<div data-workspace-header></div>
+      <main class="workspace">
+        <a class="back-link" href="/teams" data-route><span aria-hidden="true">←</span> Back to teams</a>
+        <div id="team-page-error" hidden></div>
+        <div id="team-details-state" class="team-page-state" role="status" aria-live="polite">
+          <span class="loading-dot"></span> Loading team details…
+        </div>
+        <section id="team-details-content" class="team-details-header" hidden aria-labelledby="team-name">
+          <div>
+            <span class="eyebrow">Team workspace</span>
+            <h1 id="team-name"></h1>
+            <p id="team-description"></p>
+          </div>
+          <div class="team-role-card">
+            <span class="team-role-card__label">Your role</span>
+            <span id="current-team-role"></span>
+          </div>
+        </section>
+        <div data-template="team-projects-section"></div>
+        <div data-template="team-labels-section"></div>
+        <div data-template="team-members-section"></div>
+      </main>
+    </div>

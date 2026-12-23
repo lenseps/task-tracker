@@ -1,5 +1,4 @@
 import type { TaskRequest, TaskResponse, TeamMemberResponse } from '../api/types'
-import { appState } from '../app/state'
 import { escapeHtml, showError } from './dom'
 
 export function initials(value: string): string {
@@ -85,11 +84,15 @@ export function formatTaskStatus(status: TaskResponse['status']): string {
   return status.replace(/([a-z])([A-Z])/g, '$1 $2')
 }
 
-export function memberDisplayName(members: TeamMemberResponse[], userId: string): string {
+export function memberDisplayName(
+  members: TeamMemberResponse[],
+  userId: string,
+  currentUserId: string,
+): string {
   const member = members.find((item) => item.userId.toLowerCase() === userId.toLowerCase())
   if (!member) return 'Member information unavailable'
   const name = member.userName?.trim() || member.email || 'Team member'
-  return member.userId.toLowerCase() === appState.currentUser?.id.toLowerCase() ? `${name} (you)` : name
+  return member.userId.toLowerCase() === currentUserId.toLowerCase() ? `${name} (you)` : name
 }
 
 export function renderAssigneeOptions(

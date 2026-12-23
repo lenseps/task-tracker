@@ -1,5 +1,4 @@
 import type { CommentResponse, LabelResponse, ProjectResponse, TaskResponse, TeamListItemResponse, TeamMemberResponse } from '../api/types'
-import { appState } from '../app/state'
 import { escapeHtml } from '../utils/dom'
 import { formatDate, formatTaskStatus, formatTimestamp, initials, memberDisplayName } from '../utils/format'
 
@@ -39,14 +38,18 @@ export function renderProjectCards(teamId: string, projects: ProjectResponse[]):
   `).join('')
 }
 
-export function renderMemberList(members: TeamMemberResponse[], canManage: boolean): string {
+export function renderMemberList(
+  members: TeamMemberResponse[],
+  canManage: boolean,
+  currentUserId: string,
+): string {
   if (members.length === 0) {
     return '<div class="empty-state"><h3>No team members were found.</h3></div>'
   }
 
   const ownerCount = members.filter((member) => member.role === 'Owner').length
   return members.map((member) => {
-    const isCurrentUser = member.userId.toLowerCase() === appState.currentUser?.id.toLowerCase()
+    const isCurrentUser = member.userId.toLowerCase() === currentUserId.toLowerCase()
     const canRemove = canManage && !isCurrentUser &&
       (member.role !== 'Owner' || ownerCount > 1)
     const userName = member.userName || 'Username unavailable'
@@ -82,6 +85,7 @@ export function renderTaskList(
   teamId: string,
   projectId: string,
   members: TeamMemberResponse[],
+  currentUserId: string,
 ): string {
   if (tasks.length === 0) {
     return '<div class="empty-state"><h3>This project doesn’t have any tasks yet.</h3></div>'
@@ -101,7 +105,7 @@ export function renderTaskList(
       </div>
       <div class="task-meta">
         <span class="task-field-label">Assignee</span>
-        <span>${escapeHtml(task.assigneeId ? memberDisplayName(members, task.assigneeId) : 'Unassigned')}</span>
+        <span>${escapeHtml(task.assigneeId ? memberDisplayName(members, task.assigneeId, currentUserId) : 'Unassigned')}</span>
       </div>
       <div class="task-meta">
         <span class="task-field-label">Due date</span>
@@ -115,9 +119,10 @@ export function renderTaskList(
 export function renderCommentList(
   comments: CommentResponse[],
   members: TeamMemberResponse[],
+  currentUserId: string,
 ): string {
   return comments.map((comment) => {
-    const author = memberDisplayName(members, comment.authorId)
+    const author = memberDisplayName(members, comment.authorId, currentUserId)
     return `
       <li class="comment-card">
         <article>

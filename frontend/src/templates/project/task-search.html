@@ -1,0 +1,51 @@
+<section class="task-search-panel" aria-labelledby="task-search-title">
+              <div class="task-search-panel__heading">
+                <div>
+                  <h3 id="task-search-title">Find tasks</h3>
+                  <p>Search titles or narrow this project’s task list.</p>
+                </div>
+              </div>
+              <div id="task-filter-error" hidden></div>
+              <div id="task-filter-options-error" hidden></div>
+              <form id="task-filter-form" class="task-filter-form">
+                <label class="field task-filter-form__search">
+                  <span>Title search</span>
+                  <input name="search" type="search" placeholder="Search task titles" />
+                </label>
+                <label class="field">
+                  <span>Status</span>
+                  <select name="status">
+                    <option value="">Any status</option>
+                    <option value="ToDo">To do</option>
+                    <option value="InProgress">In progress</option>
+                    <option value="InReview">In review</option>
+                    <option value="Done">Done</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Assignee</span>
+                  <select name="assigneeId">
+                    <option value="">Any assignee</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Label</span>
+                  <select name="labelId" disabled>
+                    <option value="">Loading labels…</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Due on or after</span>
+                  <input name="dueDateFrom" type="date" />
+                </label>
+                <label class="field">
+                  <span>Due on or before</span>
+                  <input name="dueDateTo" type="date" />
+                </label>
+                <div class="task-filter-form__actions">
+                  <button class="button button--primary" type="submit">Apply filters</button>
+                  <button class="button button--quiet" id="reset-task-filters" type="button">Reset all</button>
+                </div>
+              </form>
+              <div id="active-task-filters" class="active-task-filters" aria-live="polite" hidden></div>
+            </section>

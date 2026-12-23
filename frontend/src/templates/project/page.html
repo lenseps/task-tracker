@@ -1,0 +1,51 @@
+<div class="app-shell">
+<div data-workspace-header></div>
+      <main class="workspace">
+        <a class="back-link" id="project-team-link" href="/teams/{{teamId}}" data-route>
+          <span aria-hidden="true">←</span> Back to team
+        </a>
+        <div id="project-page-error" hidden></div>
+        <div id="project-loading" class="team-page-state" role="status" aria-live="polite">
+          <span class="loading-dot"></span> Loading project…
+        </div>
+        <div id="project-content" hidden>
+          <header class="project-details-header">
+            <div>
+              <span class="eyebrow" id="project-team-name"></span>
+              <h1 id="project-name"></h1>
+              <p id="project-description"></p>
+            </div>
+            <div class="project-owner-controls" id="project-owner-controls" hidden>
+              <span class="role-badge role-badge--owner">Owner</span>
+              <button class="button button--quiet" id="edit-project-toggle" type="button" aria-expanded="false">
+                Edit project
+              </button>
+              <button class="button button--danger" id="delete-project-button" type="button">Delete project</button>
+            </div>
+          </header>
+          <div id="project-feedback" hidden></div>
+          <div data-template="editor"></div>
+          <section class="project-tasks-section" aria-labelledby="project-tasks-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="project-tasks-title">Tasks</h2>
+                <p>Tasks currently in this project.</p>
+              </div>
+              <button class="button button--primary" id="toggle-create-task" type="button" aria-expanded="false">
+                <span aria-hidden="true">＋</span> New task
+              </button>
+            </div>
+            <div data-template="task-create"></div>
+            <div data-template="task-search"></div>
+            <div id="project-tasks-error" hidden></div>
+            <button class="button button--quiet button--small" id="retry-project-tasks" type="button" hidden>
+              Retry loading tasks
+            </button>
+            <div id="project-tasks-state" class="team-state" role="status" aria-live="polite">
+              <span class="loading-dot"></span> Loading tasks…
+            </div>
+            <div id="project-task-list" class="task-list" hidden></div>
+          </section>
+        </div>
+      </main>
+    </div>

@@ -8,25 +8,17 @@ import { renderTeams } from '../pages/teams'
 import { renderTeamDetails } from '../pages/team-details'
 import { renderProjectDetails } from '../pages/project'
 import { renderTaskDetails } from '../pages/task'
+import { redirectForExpiredSession } from '../utils/session'
+import type { PageContext } from './page-context'
+import loadingTemplate from '../templates/components/loading.html?raw'
+import sessionErrorTemplate from '../templates/components/sessionError.html?raw'
 
 function renderLoading(): void {
-  app.innerHTML = `
-    <main class="loading-screen" role="status" aria-live="polite">
-      <span class="brand-mark" aria-hidden="true">T</span>
-      <p>Checking your session…</p>
-    </main>
-  `
+  app.innerHTML = loadingTemplate
 }
 
 function renderSessionError(): void {
-  app.innerHTML = `
-    <main class="loading-screen loading-screen--error">
-      <span class="brand-mark" aria-hidden="true">T</span>
-      <h1>TaskTracker is temporarily unavailable</h1>
-      <div id="session-error"></div>
-      <button class="button button--primary" id="retry-session" type="button">Try again</button>
-    </main>
-  `
+  app.innerHTML = sessionErrorTemplate
   const error = app.querySelector<HTMLElement>('#session-error')
   if (error && appState.sessionError) showError(error, appState.sessionError)
   app.querySelector<HTMLButtonElement>('#retry-session')?.addEventListener('click', () => {
@@ -36,6 +28,18 @@ function renderSessionError(): void {
 
 function normalizePath(path: string): string {
   return path.replace(/\/+$/, '') || '/'
+}
+
+function createPageContext(version: number): PageContext {
+  const user = appState.currentUser
+  if (!user) throw new Error('A page context requires an authenticated user.')
+
+  return {
+    root: app,
+    user,
+    isActive: () => version === appState.renderVersion,
+    onSessionExpired: redirectForExpiredSession,
+  }
 }
 
 function render(): void {
@@ -58,24 +62,34 @@ function render(): void {
       return
     }
     if (path === '/teams') {
-      renderTeams(appState.renderVersion)
+      renderTeams(createPageContext(appState.renderVersion))
       return
     }
     const teamRoute = /^\/teams\/([^/]+)$/.exec(path)
     if (teamRoute) {
-      renderTeamDetails(teamRoute[1], appState.renderVersion)
+      renderTeamDetails(teamRoute[1], createPageContext(appState.renderVersion))
       return
     }
     const taskRoute = /^\/teams\/([^/]+)\/projects\/([^/]+)\/tasks\/([^/]+)$/.exec(path)
     if (taskRoute) {
-      renderTaskDetails(taskRoute[1], taskRoute[2], taskRoute[3], appState.renderVersion)
+      renderTaskDetails(
+        taskRoute[1],
+        taskRoute[2],
+        taskRoute[3],
+        createPageContext(appState.renderVersion),
+      )
       return
     }
     const projectRoute = /^\/teams\/([^/]+)\/projects\/([^/]+)$/.exec(path)
     if (projectRoute) {
-      renderProjectDetails(projectRoute[1], projectRoute[2], appState.renderVersion)
+      renderProjectDetails(
+        projectRoute[1],
+        projectRoute[2],
+        createPageContext(appState.renderVersion),
+      )
       return
     }
+
     navigate('/teams', true)
     return
   }

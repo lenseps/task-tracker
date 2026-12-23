@@ -1,0 +1,23 @@
+<section class="edit-project-panel" id="edit-project-panel" hidden aria-labelledby="edit-project-title">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Owner controls</span>
+                <h2 id="edit-project-title">Edit project</h2>
+              </div>
+              <button class="icon-button" id="close-edit-project" type="button" aria-label="Close project editor">×</button>
+            </div>
+            <form id="edit-project-form" class="team-form">
+              <label class="field">
+                <span>Project name</span>
+                <input name="name" type="text" maxlength="100" required />
+              </label>
+              <label class="field">
+                <span>Description</span>
+                <textarea name="description" rows="3" maxlength="2000" required></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="button button--quiet" id="cancel-edit-project" type="button">Cancel</button>
+                <button class="button button--primary" type="submit">Save changes</button>
+              </div>
+            </form>
+          </section>

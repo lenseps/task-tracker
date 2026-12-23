@@ -1,0 +1,27 @@
+<section id="team-members-section" class="team-members-section" hidden aria-labelledby="members-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="members-title">Team members</h2>
+              <p id="member-count"></p>
+            </div>
+          </div>
+          <div id="members-error" hidden></div>
+          <section class="add-member-panel" id="add-member-panel" hidden aria-labelledby="add-member-title">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">Owner controls</span>
+                <h2 id="add-member-title">Add a member</h2>
+              </div>
+            </div>
+            <p class="panel-description">The person must already have a TaskTracker account. They’ll be added with the Member role.</p>
+            <div id="add-member-error" hidden></div>
+            <form id="add-member-form" class="add-member-form">
+              <label class="field">
+                <span>Account email</span>
+                <input name="email" type="email" autocomplete="email" placeholder="person@example.com" required />
+              </label>
+              <button class="button button--primary" type="submit">Add member</button>
+            </form>
+          </section>
+          <div id="team-members-list" class="member-list" aria-live="polite"></div>
+        </section>

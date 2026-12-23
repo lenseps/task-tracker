@@ -1,0 +1,39 @@
+<div class="app-shell">
+<div data-workspace-header></div>
+      <main class="workspace">
+        <a class="back-link" href="/teams/{{teamId}}/projects/{{projectId}}" data-route>
+          <span aria-hidden="true">←</span> Back to project
+        </a>
+        <div id="task-page-error" hidden></div>
+        <div id="task-loading" class="team-page-state" role="status" aria-live="polite">
+          <span class="loading-dot"></span> Loading task…
+        </div>
+        <article id="task-content" hidden>
+          <header class="task-details-header">
+            <div>
+              <span class="eyebrow" id="task-project-name"></span>
+              <h1 id="task-title"></h1>
+              <p id="task-description"></p>
+            </div>
+            <div class="task-actions" id="task-controls" hidden>
+              <span id="task-status"></span>
+              <button class="button button--quiet" id="edit-task-toggle" type="button" aria-expanded="false">
+                Edit task
+              </button>
+              <button class="button button--danger" id="delete-task-button" type="button">Delete task</button>
+            </div>
+          </header>
+          <div class="task-details-grid">
+            <div><dt>Assignee</dt><dd id="task-assignee"></dd></div>
+            <div><dt>Author</dt><dd id="task-author"></dd></div>
+            <div><dt>Due date</dt><dd id="task-due-date"></dd></div>
+            <div><dt>Created</dt><dd id="task-created-at"></dd></div>
+            <div><dt>Last updated</dt><dd id="task-updated-at"></dd></div>
+          </div>
+          <div id="task-feedback" hidden></div>
+          <div data-template="editor"></div>
+          <div data-template="labels"></div>
+          <div data-template="comments"></div>
+        </article>
+      </main>
+    </div>

@@ -1,0 +1,45 @@
+<section class="task-create-panel" id="task-create-panel" hidden aria-labelledby="create-task-title">
+              <div class="panel-heading">
+                <div>
+                  <span class="eyebrow">Team task</span>
+                  <h2 id="create-task-title">Create a task</h2>
+                </div>
+                <button class="icon-button" id="close-create-task" type="button" aria-label="Close task form">×</button>
+              </div>
+              <div id="create-task-error" hidden></div>
+              <form id="create-task-form" class="task-form">
+                <label class="field">
+                  <span>Title</span>
+                  <input name="title" type="text" maxlength="200" required />
+                </label>
+                <label class="field">
+                  <span>Description</span>
+                  <textarea name="description" rows="3" maxlength="5000" required></textarea>
+                </label>
+                <div class="task-form__options">
+                  <label class="field">
+                    <span>Status</span>
+                    <select name="status" required>
+                      <option value="ToDo">To do</option>
+                      <option value="InProgress">In progress</option>
+                      <option value="InReview">In review</option>
+                      <option value="Done">Done</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Due date</span>
+                    <input name="dueDate" type="datetime-local" />
+                  </label>
+                  <label class="field">
+                    <span>Assignee</span>
+                    <select name="assigneeId">
+                      <option value="">Unassigned</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <button class="button button--quiet" id="cancel-create-task" type="button">Cancel</button>
+                  <button class="button button--primary" type="submit">Create task</button>
+                </div>
+              </form>
+            </section>

@@ -1,0 +1,49 @@
+<main class="auth-layout">
+      <aside class="auth-aside">
+        <a class="brand brand--light" href="/" data-route>
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>TaskTracker</span>
+        </a>
+        <div class="auth-aside__message">
+          <span class="eyebrow eyebrow--light">Start with your team</span>
+          <h1>Make space for better teamwork.</h1>
+          <p>Bring projects and everyday work into one shared place.</p>
+        </div>
+        <p class="auth-aside__note">Your next step starts here.</p>
+      </aside>
+      <section class="auth-main" aria-labelledby="register-title">
+        <div class="auth-form-wrap">
+          <a class="brand brand--mobile" href="/" data-route>
+            <span class="brand-mark" aria-hidden="true">T</span>
+            <span>TaskTracker</span>
+          </a>
+          <div class="auth-heading">
+            <span class="eyebrow">Create an account</span>
+            <h2 id="register-title">Join TaskTracker</h2>
+            <p>Set up your account to start working with your team.</p>
+          </div>
+          <div id="form-error" hidden></div>
+          <form id="register-form" class="form-stack">
+            <label class="field">
+              <span>Email</span>
+              <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required />
+            </label>
+            <label class="field">
+              <span>Username</span>
+              <input name="userName" type="text" autocomplete="username" placeholder="How your team will know you" required />
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input name="password" type="password" autocomplete="new-password" placeholder="Create a password" required />
+            </label>
+            <label class="field">
+              <span>Confirm password</span>
+              <input name="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter your password again" required />
+            </label>
+            <button class="button button--primary button--wide" type="submit">Create account</button>
+          </form>
+          <p class="auth-switch">Already have an account? <a href="/login" data-route>Sign in</a></p>
+          <p class="privacy-note">Your password is sent only to the TaskTracker API and is never saved in browser storage.</p>
+        </div>
+      </section>
+    </main>
